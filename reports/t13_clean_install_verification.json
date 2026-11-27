@@ -1,0 +1,111 @@
+{
+  "test": "T13 - local clean install and reproducible build",
+  "generated_at_utc": "2026-11-27T13:20:23+00:00",
+  "method": "fresh copy of the repository in a temporary directory (no venv, node_modules, runtime databases or caches carried over); fresh Python venv; pip install from pinned requirements.txt; npm ci from package-lock.json",
+  "reference_environment": {
+    "python": "3.12.16",
+    "os": "linux"
+  },
+  "steps": [
+    {
+      "step": "copy_repository",
+      "command": "shutil.copytree (excluding venv/node_modules/db/caches)",
+      "status": "PASS",
+      "detail": "clean copy at /tmp/maintain_ai_t13_5mprefgz/maintain-ai",
+      "seconds": 0.11
+    },
+    {
+      "step": "python_venv_create",
+      "command": "/home/z/.venv/bin/python -m venv .venv-t13",
+      "status": "PASS",
+      "detail": "",
+      "seconds": 2.32
+    },
+    {
+      "step": "pip_install_pinned",
+      "command": "pip install -r requirements.txt",
+      "status": "PASS",
+      "detail": "Collecting pandas==2.2.3 (from -r requirements.txt (line 7))\n  Using cached pandas-2.2.3-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl.metadata (89 kB)\nCollecting numpy==2.1.3 (from -r requirements.txt (line 8))\n  Using cached numpy-2.1.3-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl.metadata (62 kB)\nCollecting scikit-learn==1.5.2 (from -r requirements.txt (line 9))\n  Using cached scikit_learn-1.5.2-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl.metadata (13",
+      "seconds": 23.74
+    },
+    {
+      "step": "dataset_checksum",
+      "command": "sha256(data/raw/ai4i2020.csv) == official DATASET_SHA256",
+      "status": "PASS",
+      "detail": "match=True",
+      "seconds": 0.0
+    },
+    {
+      "step": "model_checksum",
+      "command": "sha256(models/best_model.joblib) == pointer.best_model_sha256",
+      "status": "PASS",
+      "detail": "match=True",
+      "seconds": 0.0
+    },
+    {
+      "step": "backend_startup",
+      "command": "uvicorn backend.app.main:create_app --factory (fresh DB)",
+      "status": "PASS",
+      "detail": "health OK in 1.4s; database initialised from contracts/schema.sql",
+      "seconds": 23.74
+    },
+    {
+      "step": "full_prediction_flow",
+      "command": "POST /api/predict (illustrative record)",
+      "status": "PASS",
+      "detail": "HTTP 201; prediction_id=1",
+      "seconds": 0.1
+    },
+    {
+      "step": "prediction_history",
+      "command": "GET /api/predictions",
+      "status": "PASS",
+      "detail": "total=1 after one prediction",
+      "seconds": 0.1
+    },
+    {
+      "step": "csv_export",
+      "command": "GET /api/predictions/export",
+      "status": "PASS",
+      "detail": "CSV header + persisted row verified (521 bytes)",
+      "seconds": 0.1
+    },
+    {
+      "step": "npm_ci",
+      "command": "npm ci in frontend/ (exact install from package-lock.json)",
+      "status": "PASS",
+      "detail": "added 399 packages in 4s",
+      "seconds": 3.59
+    },
+    {
+      "step": "frontend_typecheck",
+      "command": "npm run typecheck (tsc --noEmit)",
+      "status": "PASS",
+      "detail": "> maintain-ai-frontend@1.0.0 typecheck\n> tsc --noEmit",
+      "seconds": 4.64
+    },
+    {
+      "step": "frontend_production_build",
+      "command": "npm run build (tsc + vite build)",
+      "status": "PASS",
+      "detail": " 6.48 kB\ndist/assets/AnalyticsPage-fCTD2nh8.js           22.32 kB \u2502 gzip:   5.69 kB\ndist/assets/BarChart-BNzzwUYm.js                24.73 kB \u2502 gzip:   6.39 kB\ndist/assets/DonutChart-DHycNaHM.js              26.66 kB \u2502 gzip:   7.35 kB\ndist/assets/index-DwMWes6X.js                  195.31 kB \u2502 gzip:  62.82 kB\ndist/assets/useChartAccessibility-Bfii6ajy.js  364.40 kB \u2502 gzip: 102.00 kB\n\u2713 built in 4.04s",
+      "seconds": 8.65
+    },
+    {
+      "step": "frontend_startup",
+      "command": "npm run preview (production bundle served)",
+      "status": "PASS",
+      "detail": "index.html with #root served from dist/",
+      "seconds": 8.65
+    }
+  ],
+  "summary": {
+    "total": 13,
+    "passed": 13,
+    "failed": 0
+  },
+  "platform_notes": {
+    "tested": "Linux x86_64 (this run)",
+    "documented_portability": "Windows/macOS: commands are cross-platform (python -m venv, pip, npm ci); activation differs (.venv\\Scripts\\Activate.ps1 vs source .venv/bin/activate). Portability is implemented but only Linux was actually executed in this verification."
+  }
+}
