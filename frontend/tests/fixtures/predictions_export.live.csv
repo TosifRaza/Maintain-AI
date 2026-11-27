@@ -1,0 +1,2 @@
+id,created_at,machine_type,air_temperature,process_temperature,rotational_speed,torque,tool_wear,machine_failure,failure_score,risk_band,model_version,recommendation,warnings
+1,2026-11-27T10:39:17.897934+00:00,L,298.1,308.6,1551.0,42.8,0.0,0,0.000389,Low,v1.0.0-20261127-decision_tree-2adf8c63,Model does not flag a failure condition. Recommended action: continue the routine inspection and monitoring schedule. This is not a safety guarantee; the model can miss failures and is trained on synthetic benchmark data.,[]
