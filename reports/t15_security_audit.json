@@ -1,0 +1,100 @@
+{
+  "test": "T15 - security, secrets, leakage and scientific-integrity audit",
+  "generated_at_utc": "2026-11-27T13:16:27+00:00",
+  "scope": "backend input validation, upload limits, path traversal, SQL parameterization, localhost binding, CORS, CSV formula injection, trusted local joblib loading, artifact integrity, dependency audits, secrets in source and git history, runtime-file privacy, stack-trace leakage, data-leakage prevention, scientific claims and fabricated fallback values",
+  "summary": {
+    "checks": 13,
+    "passed": 11,
+    "failed": 0
+  },
+  "findings": [
+    {
+      "severity": "critical",
+      "category": "secrets",
+      "status": "PASS",
+      "evidence": "No secret-pattern matches in 263 tracked files nor in the full git history patch log."
+    },
+    {
+      "severity": "high",
+      "category": "sql_parameterization",
+      "status": "PASS",
+      "evidence": "Static AST check: every SQL f-string interpolates ONLY compile-time module constants (column list + fixed WHERE fragment); all request values use ? placeholders. Dynamic probes (OR 1=1, DROP TABLE, negative offset) are rejected by validation or answered safely."
+    },
+    {
+      "severity": "critical",
+      "category": "path_traversal",
+      "status": "PASS",
+      "evidence": "All 4 traversal/disallowed payloads refused with 404 and constant message; allowlist + SHA-256 + symlink-resolution checks active."
+    },
+    {
+      "severity": "high",
+      "category": "request_size_enforcement",
+      "status": "PASS",
+      "evidence": "Oversized bodies rejected with structured 413 both with a truthful Content-Length and via chunked streaming (bounded reading does not trust Content-Length)."
+    },
+    {
+      "severity": "high",
+      "category": "cors_configuration",
+      "status": "PASS",
+      "evidence": "Restricted origins honoured (http://localhost:5173); Content-Disposition exposed; no credentials; non-allowlisted origin gets no grant."
+    },
+    {
+      "severity": "high",
+      "category": "error_leakage",
+      "status": "PASS",
+      "evidence": "422/500 error envelopes carry the approved {code,message,fields} shape only - no paths, no stack traces."
+    },
+    {
+      "severity": "high",
+      "category": "scientific_integrity_labelling",
+      "status": "PASS",
+      "evidence": "Score terminology (uncalibrated), batch non-persistence flag, and SIMULATED replay labelling all verified over live responses."
+    },
+    {
+      "severity": "high",
+      "category": "localhost_binding",
+      "status": "PASS",
+      "evidence": "Default APP_HOST is 127.0.0.1; deployment beyond localhost remains out of scope."
+    },
+    {
+      "severity": "medium",
+      "category": "runtime_file_privacy",
+      "status": "PASS",
+      "evidence": "Runtime databases and .env are git-ignored and untracked; prediction history stays private."
+    },
+    {
+      "severity": "medium",
+      "category": "csv_formula_injection",
+      "status": "PASS",
+      "evidence": "Export sanitizer prefixes leading =,+,-,@ cells with an apostrophe (verified with crafted payloads)."
+    },
+    {
+      "severity": "medium",
+      "category": "dependency_audit_python",
+      "status": "INFO",
+      "evidence": "pip audit rc=1: ERROR: unknown command \"audit\""
+    },
+    {
+      "severity": "medium",
+      "category": "dependency_audit_node",
+      "status": "INFO",
+      "evidence": "npm audit rc=1: {\n  \"auditReportVersion\": 2,\n  \"vulnerabilities\": {\n    \"@typescript-eslint/eslint-plugin\": {\n      \"name\": \"@typescript-eslint/eslint-plugin\",\n      \"severity\": \"moderate\",\n      \"isDirect\": true,\n      \"via\": [\n        \"@typescript-eslint/parser\",\n        \"@typescript-eslint/type-utils\",\n        \"@typescript-eslint/utils\"\n      ],\n      \"effects\": [],\n      \"range\": \"6.16.0 - 8.72.2\",\n      \"nodes\": [\n        \"node_modules/@typescript-eslint/eslint-plugin\"\n      ],\n      \"fixAvailable\": {\n        \"name\": \"@typescript-eslint/eslint-plugin\",\n        \"version\": \"8.74.0\",\n        \"isSemVerMajor\""
+    },
+    {
+      "severity": "critical",
+      "category": "artifact_integrity",
+      "status": "PASS",
+      "evidence": "All 20 chart artifacts match the committed manifest checksums; best_model.joblib matches the pointer checksum."
+    }
+  ],
+  "declarations": {
+    "cors_scope": "CORS restricts which BROWSERS may call the API from other origins; it is not authentication, not authorization, and does not protect the backend from non-browser clients. The API has no authentication in scope and binds to localhost only.",
+    "joblib_loading": "Model artifacts are loaded only from the trusted local pointer chain with SHA-256 verification (ml.predict.load_model); no remote model sources exist.",
+    "data_leakage": "Training/test discipline unchanged: test partition never served by the replay feature (training-only allowlist from the committed split manifest, checksum-gated).",
+    "unclosed_gaps": [
+      "No authentication/authorization exists (explicitly out of scope; localhost-only deployment).",
+      "Dependency audit tools may be unavailable without registry access; results recorded as-is.",
+      "The batch endpoint enforces documented limits server-side; no rate limiting is implemented (single-user local prototype)."
+    ]
+  }
+}

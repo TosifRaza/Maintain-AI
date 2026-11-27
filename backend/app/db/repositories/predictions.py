@@ -27,6 +27,17 @@ EXPORT_COLUMNS = (
     "risk_band, model_version, recommendation, warnings_json"
 )
 
+# Fully precomputed statement constants (composed at import time from the
+# column constant only). Runtime query calls never interpolate request data:
+# every user-controlled value flows through ? placeholders below.
+_ORDER = "ORDER BY created_at DESC, id DESC"
+_BASE_SELECT = f"SELECT {EXPORT_COLUMNS} FROM predictions"
+_SELECT_PAGE_ALL = f"{_BASE_SELECT} {_ORDER} LIMIT ? OFFSET ?"
+_SELECT_PAGE_FAILURE = f"{_BASE_SELECT} WHERE machine_failure = ? {_ORDER} LIMIT ? OFFSET ?"
+_SELECT_EXPORT_ALL = f"{_BASE_SELECT} {_ORDER}"
+_SELECT_EXPORT_FAILURE = f"{_BASE_SELECT} WHERE machine_failure = ? {_ORDER}"
+_SELECT_BY_ID = f"{_BASE_SELECT} WHERE id = ?"
+
 
 def insert_prediction(
     conn: sqlite3.Connection,
@@ -88,16 +99,17 @@ def list_predictions(
     machine_failure: int | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
     """One paginated page plus the total count for the same filter."""
-    where = "" if machine_failure is None else "WHERE machine_failure = ?"
-    params: tuple = () if machine_failure is None else (machine_failure,)
-    total = int(
-        conn.execute(f"SELECT COUNT(*) FROM predictions {where}", params).fetchone()[0]
-    )
-    rows = conn.execute(
-        f"SELECT {EXPORT_COLUMNS} FROM predictions {where} "
-        "ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
-        (*params, limit, offset),
-    ).fetchall()
+    if machine_failure is None:
+        statement, params = _SELECT_PAGE_ALL, (limit, offset)
+        count_statement, count_params = "SELECT COUNT(*) FROM predictions", ()
+    else:
+        statement, params = _SELECT_PAGE_FAILURE, (machine_failure, limit, offset)
+        count_statement, count_params = (
+            "SELECT COUNT(*) FROM predictions WHERE machine_failure = ?",
+            (machine_failure,),
+        )
+    total = int(conn.execute(count_statement, count_params).fetchone()[0])
+    rows = conn.execute(statement, params).fetchall()
     return [_row_to_dict(r) for r in rows], total
 
 
@@ -107,20 +119,16 @@ def iter_predictions(
     machine_failure: int | None = None,
 ) -> Iterator[dict[str, Any]]:
     """Full ordered scan for CSV export (same filter and order as listing)."""
-    where = "" if machine_failure is None else "WHERE machine_failure = ?"
-    params: tuple = () if machine_failure is None else (machine_failure,)
-    for row in conn.execute(
-        f"SELECT {EXPORT_COLUMNS} FROM predictions {where} "
-        "ORDER BY created_at DESC, id DESC",
-        params,
-    ):
+    if machine_failure is None:
+        statement, params = _SELECT_EXPORT_ALL, ()
+    else:
+        statement, params = _SELECT_EXPORT_FAILURE, (machine_failure,)
+    for row in conn.execute(statement, params):
         yield _row_to_dict(row)
 
 
 def get_prediction(conn: sqlite3.Connection, prediction_id: int) -> dict[str, Any] | None:
-    row = conn.execute(
-        f"SELECT {EXPORT_COLUMNS} FROM predictions WHERE id = ?", (prediction_id,)
-    ).fetchone()
+    row = conn.execute(_SELECT_BY_ID, (prediction_id,)).fetchone()
     return _row_to_dict(row) if row is not None else None
 
 

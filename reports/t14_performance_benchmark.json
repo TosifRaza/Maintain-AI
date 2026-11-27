@@ -1,0 +1,112 @@
+{
+  "test": "T14 - local latency and performance measurement",
+  "generated_at_utc": "2026-11-27T13:16:59+00:00",
+  "method": {
+    "backend": "real uvicorn server on 127.0.0.1:8000 (localhost only)",
+    "database": "isolated temporary SQLite file (deleted after run)",
+    "records": "dedicated illustrative records (no held-out test data)",
+    "warmup_single_predictions": 20,
+    "samples_single_predictions": 200,
+    "samples_data_summary": 50,
+    "batch_uploads": 5,
+    "batch_rows_per_upload": 250,
+    "startup_runs": 10,
+    "timer": "time.perf_counter (monotonic)",
+    "client": "python urllib (sequential, no concurrency, no retries)"
+  },
+  "environment": {
+    "platform": "Linux-5.10.134-013.15.kangaroo.al8.x86_64-x86_64-with-glibc2.41",
+    "os": "Linux",
+    "machine": "x86_64",
+    "python": "3.12.16",
+    "processor": "x86_64",
+    "cpu_count": 2
+  },
+  "model_version": "v1.0.0-20261127-decision_tree-2adf8c63",
+  "results": {
+    "model_only_inference": {
+      "n": 200,
+      "median_ms": 5.504,
+      "mean_ms": 5.533,
+      "p95_ms": 5.763,
+      "max_ms": 6.171,
+      "min_ms": 5.344
+    },
+    "api_end_to_end_predict": {
+      "n": 200,
+      "median_ms": 7.392,
+      "mean_ms": 7.678,
+      "p95_ms": 7.801,
+      "max_ms": 52.372,
+      "min_ms": 7.075,
+      "status_counts": {
+        "201": 200
+      }
+    },
+    "api_data_summary": {
+      "stats": {
+        "n": 50,
+        "median_ms": 1.447,
+        "mean_ms": 1.853,
+        "p95_ms": 2.435,
+        "max_ms": 16.015,
+        "min_ms": 1.297
+      },
+      "status_counts": {
+        "200": 50
+      }
+    },
+    "api_health": {
+      "stats": {
+        "n": 50,
+        "median_ms": 1.174,
+        "mean_ms": 1.579,
+        "p95_ms": 1.274,
+        "max_ms": 21.396,
+        "min_ms": 1.097
+      },
+      "status_counts": {
+        "200": 50
+      }
+    },
+    "batch_processing_per_upload": {
+      "stats": {
+        "n": 5,
+        "median_ms": 1382.105,
+        "mean_ms": 1376.38,
+        "p95_ms": 1397.612,
+        "max_ms": 1397.612,
+        "min_ms": 1341.066
+      },
+      "status_counts": {
+        "200": 5
+      },
+      "rows_per_upload_valid": [
+        251,
+        251,
+        251,
+        251,
+        251
+      ]
+    },
+    "application_startup": {
+      "n": 10,
+      "median_ms": 1092.3,
+      "mean_ms": 1099.663,
+      "p95_ms": 1138.801,
+      "max_ms": 1138.801,
+      "min_ms": 1078.259
+    }
+  },
+  "target": {
+    "metric": "single-prediction end-to-end p95 latency",
+    "target_ms": 1000.0,
+    "measured_p95_ms": 7.801,
+    "target_met": true
+  },
+  "notes": [
+    "The estimated failure score is an uncalibrated model output on the synthetic AI4I 2020 benchmark; latency numbers say nothing about real-plant reliability.",
+    "The held-out test partition was not used: this benchmark never re-evaluates benchmark metrics, it only measures request latency.",
+    "Batch uploads are non-persisting by design; the single predictions persisted to the temporary database which is deleted after the run."
+  ]
+}

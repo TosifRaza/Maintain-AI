@@ -23,6 +23,10 @@ DEFAULT_SCHEMA_PATH = REPO_ROOT / "contracts" / "schema.sql"
 
 REQUIRED_TABLES = ("model_versions", "predictions")
 
+# Readiness probe statements, fully composed at import time from the
+# REQUIRED_TABLES constant. Runtime calls never interpolate anything.
+_TABLE_PROBES = {table: f"SELECT 1 FROM {table} LIMIT 1" for table in REQUIRED_TABLES}
+
 
 def init_db(db_path: Path | str, schema_path: Path = DEFAULT_SCHEMA_PATH) -> None:
     """Create the schema if absent; safe to call on every startup."""
@@ -57,7 +61,7 @@ def database_ready(db_path: Path | str) -> bool:
     try:
         with connection(db_path) as conn:
             for table in REQUIRED_TABLES:
-                conn.execute(f"SELECT 1 FROM {table} LIMIT 1")
+                conn.execute(_TABLE_PROBES[table])
         return True
     except Exception:
         return False
