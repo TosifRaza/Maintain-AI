@@ -254,16 +254,14 @@ export function HistoryPage() {
 
               {pageSearch.trim().length > 0 && (
                 <p className="border-t border-line px-6 py-2 text-micro text-muted" role="status">
-                  Client-side search active on the loaded page only: showing {filteredItems.length} of{' '}
-                  {items.length} rows on this page. Use the class filter above for database-wide filtering.
+                  {`Client-side search active on the loaded page only: showing ${filteredItems.length} of ${items.length} rows on this page. Use the class filter above for database-wide filtering.`}
                 </p>
               )}
 
               {/* Pagination */}
               <nav aria-label="Pagination" className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-6 py-3">
                 <p className="text-caption text-muted">
-                  Page <strong>{page + 1}</strong> of {formatNumber(totalPages)} · showing{' '}
-                  {formatNumber(items.length)} of {formatNumber(total)} record{total === 1 ? '' : 's'}
+                  {`Page ${page + 1} of ${formatNumber(totalPages)} · showing ${formatNumber(items.length)} of ${formatNumber(total)} record${total === 1 ? '' : 's'}`}
                 </p>
                 <div className="flex items-center gap-2">
                   <Button variant="secondary" size="sm" disabled={page === 0} onClick={() => setPage(0)} aria-label="Go to first page">
