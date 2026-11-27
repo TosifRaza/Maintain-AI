@@ -1,0 +1,150 @@
+{
+  "artifact": "tuned_metrics",
+  "generated_at_utc": "2026-11-27T08:46:02+00:00",
+  "search": {
+    "class": "GridSearchCV",
+    "refit": "f1",
+    "n_outer_workers": 2,
+    "rf_estimator_threads": 1,
+    "bounded_parallelism_note": "docs/03 item 5: 2 outer jobs, single-worker forests"
+  },
+  "per_model": {
+    "logistic_regression": {
+      "algorithm": "logistic_regression",
+      "display_name": "Logistic Regression",
+      "param_grid": {
+        "classifier__C": [
+          0.1,
+          1,
+          10
+        ],
+        "classifier__class_weight": [
+          null,
+          "balanced"
+        ]
+      },
+      "n_candidates": 6,
+      "expected_candidates": 6,
+      "n_fits": 30,
+      "scoring_metrics": [
+        "accuracy",
+        "precision",
+        "recall",
+        "f1",
+        "average_precision",
+        "roc_auc"
+      ],
+      "refit_metric": "f1",
+      "best_params": {
+        "classifier__C": 10,
+        "classifier__class_weight": null
+      },
+      "best_mean_cv_f1": 0.3146367800140244,
+      "std_cv_f1_at_best": 0.04261115180415802,
+      "mean_cv_recall_at_best": 0.2028956228956229,
+      "std_cv_recall_at_best": 0.025662309245139514,
+      "mean_cv_precision_at_best": 0.7119799498746867,
+      "mean_cv_accuracy_at_best": 0.9700000000000001,
+      "mean_cv_average_precision_at_best": 0.469433380583477,
+      "mean_cv_roc_auc_at_best": 0.8961097438672893,
+      "elapsed_seconds": 0.632
+    },
+    "decision_tree": {
+      "algorithm": "decision_tree",
+      "display_name": "Decision Tree",
+      "param_grid": {
+        "classifier__max_depth": [
+          3,
+          5,
+          10,
+          null
+        ],
+        "classifier__min_samples_leaf": [
+          1,
+          5,
+          10
+        ],
+        "classifier__class_weight": [
+          null,
+          "balanced"
+        ]
+      },
+      "n_candidates": 24,
+      "expected_candidates": 24,
+      "n_fits": 120,
+      "scoring_metrics": [
+        "accuracy",
+        "precision",
+        "recall",
+        "f1",
+        "average_precision",
+        "roc_auc"
+      ],
+      "refit_metric": "f1",
+      "best_params": {
+        "classifier__class_weight": null,
+        "classifier__max_depth": 10,
+        "classifier__min_samples_leaf": 10
+      },
+      "best_mean_cv_f1": 0.7271003730807865,
+      "std_cv_f1_at_best": 0.04424552358464509,
+      "mean_cv_recall_at_best": 0.6677441077441076,
+      "std_cv_recall_at_best": 0.062652469083303,
+      "mean_cv_precision_at_best": 0.8028684755366677,
+      "mean_cv_accuracy_at_best": 0.9831249999999999,
+      "mean_cv_average_precision_at_best": 0.7050470624414826,
+      "mean_cv_roc_auc_at_best": 0.9111283793358801,
+      "elapsed_seconds": 2.887
+    },
+    "random_forest": {
+      "algorithm": "random_forest",
+      "display_name": "Random Forest",
+      "param_grid": {
+        "classifier__n_estimators": [
+          100,
+          200
+        ],
+        "classifier__max_depth": [
+          5,
+          10,
+          null
+        ],
+        "classifier__min_samples_leaf": [
+          1,
+          5
+        ],
+        "classifier__class_weight": [
+          null,
+          "balanced"
+        ]
+      },
+      "n_candidates": 24,
+      "expected_candidates": 24,
+      "n_fits": 120,
+      "scoring_metrics": [
+        "accuracy",
+        "precision",
+        "recall",
+        "f1",
+        "average_precision",
+        "roc_auc"
+      ],
+      "refit_metric": "f1",
+      "best_params": {
+        "classifier__class_weight": "balanced",
+        "classifier__max_depth": 10,
+        "classifier__min_samples_leaf": 5,
+        "classifier__n_estimators": 100
+      },
+      "best_mean_cv_f1": 0.6504187975265096,
+      "std_cv_f1_at_best": 0.035233465292255746,
+      "mean_cv_recall_at_best": 0.763973063973064,
+      "std_cv_recall_at_best": 0.040283208771548895,
+      "mean_cv_precision_at_best": 0.5673255443283188,
+      "mean_cv_accuracy_at_best": 0.9721250000000001,
+      "mean_cv_average_precision_at_best": 0.6866387934688134,
+      "mean_cv_roc_auc_at_best": 0.9689574129620601,
+      "elapsed_seconds": 49.462
+    }
+  }
+}

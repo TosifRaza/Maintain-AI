@@ -1,0 +1,12 @@
+{
+  "artifact": "best_model_pointer",
+  "model_version": "v1.0.0-20261127-decision_tree-2adf8c63",
+  "versioned_artifact": "models/v1.0.0-20261127-decision_tree-2adf8c63/model.joblib",
+  "versioned_artifact_sha256": "4e71602d78e0c92db959a61845330693d9f9b6d29859f1d2651e8dfa938630bc",
+  "best_model_path": "models/best_model.joblib",
+  "best_model_sha256": "4e71602d78e0c92db959a61845330693d9f9b6d29859f1d2651e8dfa938630bc",
+  "metadata_path": "models/v1.0.0-20261127-decision_tree-2adf8c63/metadata.json",
+  "selected_algorithm": "decision_tree",
+  "created_at_utc": "2026-11-27T08:46:02+00:00",
+  "note": "best_model.joblib is a byte-identical copy of the versioned artifact; regenerate only via a new approved training run."
+}

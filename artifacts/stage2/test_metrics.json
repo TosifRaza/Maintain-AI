@@ -1,0 +1,67 @@
+{
+  "artifact": "test_metrics",
+  "evaluated_at_utc": "2026-11-27T08:46:26+00:00",
+  "model_version": "v1.0.0-20261127-decision_tree-2adf8c63",
+  "selected_algorithm": "decision_tree",
+  "selection_record_digest": "2b12efc7a2c5dda4866e1b6126b51e5970e7456761faf5e5422a4c8f2b43f8ca",
+  "evaluation_scope": "final held-out test partition; evaluated exactly once after the model was locked on training CV evidence (docs/03 item 6)",
+  "n_test_rows": 2000,
+  "n_positive": 68,
+  "n_negative": 1932,
+  "positive_class_index": 1,
+  "score_source": "predict_proba column 1 (classes_ verified [0, 1])",
+  "metrics": {
+    "accuracy": 0.986,
+    "precision": 0.8333333333333334,
+    "recall": 0.7352941176470589,
+    "f1": 0.78125,
+    "average_precision": 0.7861169244313568,
+    "roc_auc": 0.9057133723054439
+  },
+  "confusion_matrix_layout": "[[TN, FP], [FN, TP]]",
+  "confusion_matrix": [
+    [
+      1922,
+      10
+    ],
+    [
+      18,
+      50
+    ]
+  ],
+  "confusion_counts": {
+    "tn": 1922,
+    "fp": 10,
+    "fn": 18,
+    "tp": 50
+  },
+  "classification_report": {
+    "0": {
+      "precision": 0.9907216494845361,
+      "recall": 0.994824016563147,
+      "f1-score": 0.9927685950413223,
+      "support": 1932.0
+    },
+    "1": {
+      "precision": 0.8333333333333334,
+      "recall": 0.7352941176470589,
+      "f1-score": 0.78125,
+      "support": 68.0
+    },
+    "accuracy": 0.986,
+    "macro avg": {
+      "precision": 0.9120274914089348,
+      "recall": 0.8650590671051029,
+      "f1-score": 0.8870092975206612,
+      "support": 2000.0
+    },
+    "weighted avg": {
+      "precision": 0.9853704467353953,
+      "recall": 0.986,
+      "f1-score": 0.9855769628099174,
+      "support": 2000.0
+    }
+  },
+  "recall_sensitivity_note": "The test partition holds 68 failures; a single missed failure moves recall by about 1.47 percentage points.",
+  "elapsed_seconds": 4.27
+}

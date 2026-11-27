@@ -1,0 +1,36 @@
+{
+  "artifact": "feature_importance",
+  "model_version": "v1.0.0-20261127-decision_tree-2adf8c63",
+  "method": "sklearn.inspection.permutation_importance on the full pipeline",
+  "scoring": "f1",
+  "n_repeats": 10,
+  "random_state": 42,
+  "partition": "final held-out test, computed AFTER the model was locked (docs/03 item 7)",
+  "features": {
+    "Type": {
+      "mean_f1_drop": 0.042834,
+      "std_f1_drop": 0.010512
+    },
+    "Air temperature [K]": {
+      "mean_f1_drop": 0.384464,
+      "std_f1_drop": 0.0301
+    },
+    "Process temperature [K]": {
+      "mean_f1_drop": 0.152191,
+      "std_f1_drop": 0.022796
+    },
+    "Rotational speed [rpm]": {
+      "mean_f1_drop": 0.328429,
+      "std_f1_drop": 0.035315
+    },
+    "Torque [Nm]": {
+      "mean_f1_drop": 0.374067,
+      "std_f1_drop": 0.020056
+    },
+    "Tool wear [min]": {
+      "mean_f1_drop": 0.1829,
+      "std_f1_drop": 0.027066
+    }
+  },
+  "interpretation_note": "Values describe how much failure-class F1 drops when one input column is randomly shuffled. They are associations with model behaviour - not causes, and not explanations of individual predictions. Original six feature names preserved."
+}

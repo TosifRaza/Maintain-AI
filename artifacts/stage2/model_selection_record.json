@@ -1,0 +1,71 @@
+{
+  "artifact": "model_selection_record",
+  "locked": true,
+  "decision_timestamp_utc": "2026-11-27T08:46:02+00:00",
+  "selected_algorithm": "decision_tree",
+  "selected_display_name": "Decision Tree",
+  "selected_hyperparameters": {
+    "classifier__class_weight": null,
+    "classifier__max_depth": 10,
+    "classifier__min_samples_leaf": 10
+  },
+  "selection_rationale": {
+    "rule": "1) highest mean tuned training-CV failure F1; 2) tie -> higher mean failure recall at the same F1; 3) still tied -> simpler model in LR < DT < RF order.",
+    "tie_tolerance": "F1 and recall compared rounded to 6 decimal places",
+    "ranking": [
+      {
+        "algorithm": "decision_tree",
+        "mean_cv_f1_6dp": 0.7271,
+        "mean_cv_recall_6dp": 0.667744,
+        "simplicity": 1
+      },
+      {
+        "algorithm": "random_forest",
+        "mean_cv_f1_6dp": 0.650419,
+        "mean_cv_recall_6dp": 0.763973,
+        "simplicity": 2
+      },
+      {
+        "algorithm": "logistic_regression",
+        "mean_cv_f1_6dp": 0.314637,
+        "mean_cv_recall_6dp": 0.202896,
+        "simplicity": 0
+      }
+    ],
+    "winner": "decision_tree",
+    "runner_up": "random_forest",
+    "runner_up_f1_gap": 0.076682,
+    "decision_basis": "training cross-validation only (tuned CV scores are model-selection estimates, not independent final evidence)"
+  },
+  "training_cv_metrics": {
+    "logistic_regression": {
+      "best_mean_cv_f1": 0.3146367800140244,
+      "std_cv_f1_at_best": 0.04261115180415802,
+      "mean_cv_recall_at_best": 0.2028956228956229,
+      "mean_cv_average_precision_at_best": 0.469433380583477
+    },
+    "decision_tree": {
+      "best_mean_cv_f1": 0.7271003730807865,
+      "std_cv_f1_at_best": 0.04424552358464509,
+      "mean_cv_recall_at_best": 0.6677441077441076,
+      "mean_cv_average_precision_at_best": 0.7050470624414826
+    },
+    "random_forest": {
+      "best_mean_cv_f1": 0.6504187975265096,
+      "std_cv_f1_at_best": 0.035233465292255746,
+      "mean_cv_recall_at_best": 0.763973063973064,
+      "mean_cv_average_precision_at_best": 0.6866387934688134
+    }
+  },
+  "dataset_sha256": "dc6630cd9b1f0f853922fad78a1b6436570d3f1ec863f1dd5c4340ac56bc8a8e",
+  "split_manifest_digest_sha256": "719abfb0c5cd455343bb0e7cf76ffa88f4332ee03c061f45c143c1063a7dd522",
+  "split_seed": 42,
+  "random_seeds": {
+    "split_random_state": 42,
+    "cv_random_state": 42,
+    "estimator_random_state": 42,
+    "permutation_importance_random_state": 42
+  },
+  "test_partition_accessed_during_training": false,
+  "note": "This record is written before ml/evaluate.py runs. The held-out test partition is first touched by ml/evaluate.py, strictly after this lock, for the single final evaluation of the locked model (docs/03 item 6)."
+}
