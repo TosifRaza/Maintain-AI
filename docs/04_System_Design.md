@@ -10,10 +10,16 @@ Base URL local configurable, e.g. http://127.0.0.1:8000. JSON UTC timestamps ISO
 | GET /api/health | none | 200 {status, model_loaded, model_version} |
 | GET /api/data/summary | none | 200 {source, rows, columns, class_counts, missing, duplicates, charts}; 503 if missing |
 | GET /api/model/metrics | none | 200 {model_version, baseline_cv, tuned_cv, selected_model, heldout, feature_importance}; 503 if missing |
-| POST /api/predict | six fields | 201 result, 422 invalid, 503 model unavailable |
+| POST /api/predict | six fields | 201 result, 422 invalid, 503 model unavailable (503 code distinguishes model_unavailable vs model_incompatible, Stage 5) |
 | GET /api/predictions | limit 1–100 default 20, offset >=0, optional machine_failure 0/1 | 200 {items,total,limit,offset}, newest first |
-| GET /api/predictions/export | optional machine_failure | 200 text/csv, same filter |
-| POST /api/predict/batch | optional multipart CSV, max 1 MB / 1000 rows | 200 row-wise outcomes/errors, 413 oversized, 422 invalid headers; optional non-persisting by default |
+| GET /api/predictions/export | optional machine_failure | 200 text/csv, same filter; Content-Disposition exposed to allowed origins via CORS (Stage 5 B) |
+| POST /api/predict/batch | multipart CSV file part `file`, max 1 MB / 1000 data rows | 200 row-wise outcomes/errors, 413 oversized (request_too_large / file_too_large), 422 invalid headers/encoding/rows, 503 model unavailable; non-persisting by design (Stage 5) |
+| GET /api/predict/batch/template | none | 200 text/csv sample template with six documented headers + four labelled illustrative rows (Stage 5) |
+| GET /api/monitoring/replay/meta | none | 200 {simulated:true, total_records:8000, sequence, fields, dataset, scope_note}; explicitly SIMULATED training-partition replay metadata (Stage 5) |
+| GET /api/monitoring/replay/{index} | index 0..7999 | 200 {source(UDI/provenance), inputs, recorded label, inference}; 422 index out of range; never persists; test partition never served (Stage 5) |
+| GET /api/artifacts/charts/{name} | approved chart name | 200 image/png, strict allowlist from artifacts/charts_manifest.json + SHA-256 integrity verification; 404 constant envelope for any other name (traversal/unknown/tampered); 503 artifacts unavailable (Stage 5 A) |
+
+Stage 5 request-size enforcement: the API applies a documented bounded-reading body limit at the ASGI layer — POST /api/predict accepts at most 32 KiB and POST /api/predict/batch at most 1 MiB + 64 KiB of multipart framing; oversized bodies receive a structured 413 {error:{code:"request_too_large"}} regardless of whether Content-Length is present or truthful. The CSV file part itself is limited to exactly 1 MiB by the batch endpoint (code file_too_large).
 
 Request example (not a prediction): {"machine_type":"M","air_temperature":300,"process_temperature":310,"rotational_speed":1500,"torque":40,"tool_wear":100}. Response fields: prediction_id:int, machine_failure:0|1, failure_score:float|null, risk_band:Low|Moderate|High|null, model_version:string, created_at:string, recommendation:string, warnings:string[]. If score unsupported use null. Recommendation is generic inspection support, not diagnosis. Error shape: {error:{code,message,fields?}}; FastAPI validation mapped consistently or documented native 422. Persist only successful predictions; database failure returns 503 and no success claim. Duplicate submissions prevented in UI while pending.
 

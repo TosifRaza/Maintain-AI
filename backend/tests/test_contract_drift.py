@@ -75,8 +75,25 @@ def test_all_mandatory_endpoints_present(live_openapi, exported_openapi):
         for path, methods in MANDATORY_ENDPOINTS.items():
             assert path in paths, f"missing endpoint {path}"
             assert methods <= set(paths[path].keys()), f"missing method on {path}"
-        # Batch endpoint is deferred by the authorization: it must NOT exist yet.
-        assert "/api/predict/batch" not in paths
+        # Stage 5 approved enhancements (authorization sections 4-7): the
+        # previously deferred batch endpoint plus the additive artifacts and
+        # simulated-replay endpoints are now part of the approved contract.
+        for stage5_path in (
+            "/api/predict/batch",
+            "/api/predict/batch/template",
+            "/api/monitoring/replay/meta",
+            "/api/monitoring/replay/{index}",
+            "/api/artifacts/charts/{name}",
+        ):
+            assert stage5_path in paths, f"missing Stage 5 endpoint {stage5_path}"
+        # Nothing beyond the approved set may appear silently.
+        assert set(paths) == set(MANDATORY_ENDPOINTS) | {
+            "/api/predict/batch",
+            "/api/predict/batch/template",
+            "/api/monitoring/replay/meta",
+            "/api/monitoring/replay/{index}",
+            "/api/artifacts/charts/{name}",
+        }
 
 
 def test_predict_endpoint_documents_201_422_503(live_openapi):

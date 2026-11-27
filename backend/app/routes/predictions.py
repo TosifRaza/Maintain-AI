@@ -17,7 +17,11 @@ from fastapi import APIRouter, Query, Request, Response
 
 from backend.app.db.connection import connection
 from backend.app.db.repositories import predictions as predictions_repo
-from backend.app.errors import ModelUnavailableError, PersistenceError
+from backend.app.errors import (
+    ModelIncompatibleError,
+    ModelUnavailableError,
+    PersistenceError,
+)
 from backend.app.schemas.history import ErrorResponse, PredictionHistoryResponse
 from backend.app.schemas.predict import PredictionRequest, PredictionResponse
 from backend.app.services import history_service
@@ -31,6 +35,17 @@ _ORDERING_DOC = "created_at DESC, id DESC (newest first, id tie-breaker)"
 def _require_model(request: Request):
     registry = getattr(request.app.state, "model", None)
     if registry is None:
+        # Honest 503 taxonomy (Stage 5 bug-fix section 3): report the
+        # SPECIFIC startup failure so clients can distinguish a missing/
+        # corrupt artifact from an incompatible one.
+        code = getattr(request.app.state, "model_error_code", None)
+        if code == "model_incompatible":
+            raise ModelIncompatibleError(
+                "The loaded model artifact is incompatible with the approved "
+                "contract (schema/metadata mismatch). Prediction is disabled; "
+                "no prediction is ever fabricated. Restore the approved model "
+                "artifact and restart the backend."
+            )
         raise ModelUnavailableError(
             "Prediction service is unavailable: no checksum-verified model is "
             "loaded. Start the backend with the trusted model artifact in the "

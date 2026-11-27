@@ -41,7 +41,8 @@ from backend.app.errors import (
     PersistenceError,
     register_exception_handlers,
 )
-from backend.app.routes import data, health, model, predictions
+from backend.app.middleware.request_size import RequestSizeLimitMiddleware, build_size_limits
+from backend.app.routes import artifacts, batch, data, health, model, monitoring, predictions
 from backend.app.services.model_lifecycle import (
     load_registry,
     register_active_model_version,
@@ -68,9 +69,14 @@ a *No Failure* response does not imply safe operation.
 **Endpoints.** `GET /api/health` (readiness), `GET /api/data/summary`
 (Stage 1 dataset statistics), `GET /api/model/metrics` (stored Stage 2
 evaluation evidence), `POST /api/predict` (single prediction, persisted),
-`GET /api/predictions` (history) and `GET /api/predictions/export` (CSV).
-The illustrative request values shown in examples are labelled as such and
-are not real machine measurements.
+`GET /api/predictions` (history), `GET /api/predictions/export` (CSV),
+`POST /api/predict/batch` (CSV batch upload, non-persisting, Stage 5),
+`GET /api/predict/batch/template` (sample CSV template),
+`GET /api/monitoring/replay/meta` and `GET /api/monitoring/replay/{index}`
+(explicitly SIMULATED training-partition replay, Stage 5) and
+`GET /api/artifacts/charts/{name}` (read-only approved chart artifacts,
+Stage 5). The illustrative request values shown in examples are labelled
+as such and are not real machine measurements.
 """
 
 
@@ -87,11 +93,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # --- 1. model: load once, honestly report failure -------------------
         app.state.model = None
         app.state.model_error = None
+        app.state.model_error_code = None
         try:
             registry = load_registry(settings.model_dir)
             app.state.model = registry
         except (ModelUnavailableError, ModelIncompatibleError) as exc:
+            # Keep the SPECIFIC failure code so 503 responses can honestly
+            # distinguish model_unavailable from model_incompatible.
             app.state.model_error = f"{exc.code}: {exc.message}"
+            app.state.model_error_code = exc.code
             logger.error("Model unavailable at startup: %s", exc.message)
 
         # --- 2. database: idempotent init from the approved contract --------
@@ -148,12 +158,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
 
+    # Stage 5 approved enhancement C: actual server-side request-size
+    # enforcement (bounded reading; structured 413). Limits are documented
+    # in backend/app/middleware/request_size.py and docs/04. Registered
+    # BEFORE CORS so CORS (added next, i.e. outermost) decorates even the
+    # middleware-generated 413 responses with the approved origin headers.
+    app.add_middleware(
+        RequestSizeLimitMiddleware,
+        limits=build_size_limits(),
+    )
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(settings.allowed_origins),
         allow_credentials=False,  # the API uses no cookies/credentials
         allow_methods=["GET", "POST"],
         allow_headers=["Content-Type"],
+        # Stage 5 approved enhancement B: let the browser READ the backend-
+        # generated CSV attachment filename (Content-Disposition is not a
+        # CORS-safelisted response header). Still no wildcard origins and
+        # no credentials support.
+        expose_headers=["Content-Disposition"],
         max_age=600,
     )
 
@@ -162,4 +187,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(data.router)
     app.include_router(model.router)
     app.include_router(predictions.router)
+    app.include_router(batch.router)
+    app.include_router(monitoring.router)
+    app.include_router(artifacts.router)
     return app

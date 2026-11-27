@@ -1,0 +1,149 @@
+{
+  "artifact": "charts_manifest",
+  "generated_at_utc": "2026-11-27T11:57:18+00:00",
+  "generator": "scripts/build_charts_manifest.py",
+  "purpose": "Committed inventory of the approved chart artifacts served by the read-only endpoint GET /api/artifacts/charts/{name}. The endpoint derives its strict filename allowlist from this manifest and verifies each file's SHA-256 before serving. Regenerate only when an approved analysis pipeline produces new charts; never edit by hand.",
+  "approved_name_pattern": "^[0-9]{2}_[a-z0-9_]+\\.png$",
+  "charts": [
+    {
+      "file": "01_class_distribution.png",
+      "bytes": 62774,
+      "sha256": "58d2ef7bb6a08c1ca780adc5d2fa95d7c52b3dbedfebd59b02c9a9c468e53c11",
+      "stage": "stage1_eda",
+      "description": "Class distribution, full dataset (Stage 1 EDA)."
+    },
+    {
+      "file": "02_machine_type_distribution.png",
+      "bytes": 58915,
+      "sha256": "6e5151e07983a2f73f29500b03ebc6039b443b29c2b4f8f53203c23178c8b64d",
+      "stage": "stage1_eda",
+      "description": "Machine type distribution, full dataset (Stage 1 EDA)."
+    },
+    {
+      "file": "03_failure_frequency_by_type.png",
+      "bytes": 62192,
+      "sha256": "52e0c754e2a00a9155b7909cf05133191c052bfc20cd7803c277883f491be6af",
+      "stage": "stage1_eda",
+      "description": "Failure frequency by machine type, training partition (Stage 1 EDA)."
+    },
+    {
+      "file": "04_air_temperature_distribution.png",
+      "bytes": 58471,
+      "sha256": "ad23cb07686ddc90c2495b8a36be14b725b26a6a172f45e56cf877f73180ee2a",
+      "stage": "stage1_eda",
+      "description": "Air temperature distribution, training partition (Stage 1 EDA)."
+    },
+    {
+      "file": "05_process_temperature_distribution.png",
+      "bytes": 65550,
+      "sha256": "e5fe792c57bc2e1bc4da4d4a9705deb01b1069563a26a7908abf2c680d012781",
+      "stage": "stage1_eda",
+      "description": "Process temperature distribution, training partition (Stage 1 EDA)."
+    },
+    {
+      "file": "06_rotational_speed_distribution.png",
+      "bytes": 65210,
+      "sha256": "ca3c7529fb2dbaaa8bd8de458634366ea8f5ef8530f5a9315301b40ad35874b6",
+      "stage": "stage1_eda",
+      "description": "Rotational speed distribution, training partition (Stage 1 EDA)."
+    },
+    {
+      "file": "07_torque_distribution.png",
+      "bytes": 59670,
+      "sha256": "19e55979fd39abedd61d6720a65357f9bc49f8ee3f6123b5ec8d622b31d05760",
+      "stage": "stage1_eda",
+      "description": "Torque distribution, training partition (Stage 1 EDA)."
+    },
+    {
+      "file": "08_tool_wear_distribution.png",
+      "bytes": 58536,
+      "sha256": "be721fd7eb69afe802b1e2b2f5714cbfaf18f426447fa886c58d64e6251149e5",
+      "stage": "stage1_eda",
+      "description": "Tool wear distribution, training partition (Stage 1 EDA)."
+    },
+    {
+      "file": "09_correlation_heatmap.png",
+      "bytes": 120806,
+      "sha256": "eefa27f021c169d45ef1ff6afef67422d7ec4de60eadabe405d3c5434c823419",
+      "stage": "stage1_eda",
+      "description": "Pearson correlation heatmap, training partition (Stage 1 EDA)."
+    },
+    {
+      "file": "10_features_by_failure_class.png",
+      "bytes": 132184,
+      "sha256": "330fce3af7b7c7f13310816d9ba9f3b324c91852adb30bce970c1638ccf64288",
+      "stage": "stage1_eda",
+      "description": "Feature distributions by failure class, training partition (Stage 1 EDA)."
+    },
+    {
+      "file": "11_torque_vs_rotational_speed.png",
+      "bytes": 188335,
+      "sha256": "0e4587e970883489b0e9168c7a27ed43c1dda110c91ce1de72e4f0e196d4c633",
+      "stage": "stage1_eda",
+      "description": "Torque vs rotational speed scatter, training partition (Stage 1 EDA)."
+    },
+    {
+      "file": "12_temperature_difference.png",
+      "bytes": 69435,
+      "sha256": "55b1192a001adf93168eef26d3d1efe76814c3800b787a39b06e93adb2474daf",
+      "stage": "stage1_eda",
+      "description": "Process-air temperature difference analysis, training partition (Stage 1 EDA)."
+    },
+    {
+      "file": "13_baseline_model_comparison.png",
+      "bytes": 96591,
+      "sha256": "9ec58ddadec98ec3a21ec0d3d015de2459f5301fe821b7a42b1dbb99c1e1cdc8",
+      "stage": "stage2_evaluation",
+      "description": "Baseline CV F1 comparison incl. DummyClassifier reference (Stage 2)."
+    },
+    {
+      "file": "14_cv_f1_comparison.png",
+      "bytes": 85192,
+      "sha256": "48542925a4bda398e40c9b39cfab51d689579e2e1ad6d796a5345f20b09bcf79",
+      "stage": "stage2_evaluation",
+      "description": "Five-fold CV F1 scores per model (Stage 2)."
+    },
+    {
+      "file": "15_baseline_vs_tuned.png",
+      "bytes": 83737,
+      "sha256": "5a33c1179d7efa95fc16344c28bdd532580b3cf661f2a689f9a65372290a62fd",
+      "stage": "stage2_evaluation",
+      "description": "Baseline vs tuned CV F1 per model (Stage 2)."
+    },
+    {
+      "file": "16_oof_confusion_matrices.png",
+      "bytes": 88660,
+      "sha256": "9e3b9e65def7ee29db1b94511e7b661acc6b10a5dcf347b1ce687d229c2b2cb3",
+      "stage": "stage2_evaluation",
+      "description": "Baseline pooled out-of-fold confusion matrices (Stage 2)."
+    },
+    {
+      "file": "17_test_confusion_matrix.png",
+      "bytes": 64585,
+      "sha256": "f701d5f11392026e4006024639f1b09274cfd4b08baf3a46eeb1577196eac71e",
+      "stage": "stage2_evaluation",
+      "description": "Selected model confusion matrix, single held-out test evaluation (Stage 2)."
+    },
+    {
+      "file": "18_pr_curve.png",
+      "bytes": 82582,
+      "sha256": "60404ab5695c1023fada2c59c3bfe7c6908433ff31ddfa058957d92d8b5d5604",
+      "stage": "stage2_evaluation",
+      "description": "Precision-Recall curves, cross-validated evidence (Stage 2)."
+    },
+    {
+      "file": "19_roc_curve.png",
+      "bytes": 93553,
+      "sha256": "4f04d4d2f35820e895afc5c8e02d570366465bac9f53ed86c7b60996dbb933bc",
+      "stage": "stage2_evaluation",
+      "description": "ROC curves, cross-validated evidence (Stage 2)."
+    },
+    {
+      "file": "20_feature_importance.png",
+      "bytes": 83494,
+      "sha256": "5471f477b5bccdafdc3b889450c60669d08898bc89833f559c04f9bd386e8c02",
+      "stage": "stage2_evaluation",
+      "description": "Global permutation feature importance, selected model (Stage 2)."
+    }
+  ]
+}

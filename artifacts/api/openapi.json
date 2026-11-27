@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "MAINTAIN AI Predictive Maintenance API",
-    "description": "\nMachine-failure prediction API for the MAINTAIN AI project (MCA final-year\nproject), backed by the frozen Stage 2 Decision Tree pipeline trained on the\nofficial UCI AI4I 2020 synthetic benchmark dataset.\n\n**Honest-model disclaimer.** The estimated failure score is an *uncalibrated\nmodel-estimated probability learned from a synthetic benchmark* - not a\nguaranteed real-world failure probability. Risk bands (Low / Moderate /\nHigh) are heuristic display buckets derived from the score; the predicted\nclass always comes from the trained pipeline's `predict()` method, never\nfrom the band. Recommendations are conservative inspection suggestions -\nnever automated machinery control instructions and never safety guarantees;\na *No Failure* response does not imply safe operation.\n\n**Endpoints.** `GET /api/health` (readiness), `GET /api/data/summary`\n(Stage 1 dataset statistics), `GET /api/model/metrics` (stored Stage 2\nevaluation evidence), `POST /api/predict` (single prediction, persisted),\n`GET /api/predictions` (history) and `GET /api/predictions/export` (CSV).\nThe illustrative request values shown in examples are labelled as such and\nare not real machine measurements.\n",
+    "description": "\nMachine-failure prediction API for the MAINTAIN AI project (MCA final-year\nproject), backed by the frozen Stage 2 Decision Tree pipeline trained on the\nofficial UCI AI4I 2020 synthetic benchmark dataset.\n\n**Honest-model disclaimer.** The estimated failure score is an *uncalibrated\nmodel-estimated probability learned from a synthetic benchmark* - not a\nguaranteed real-world failure probability. Risk bands (Low / Moderate /\nHigh) are heuristic display buckets derived from the score; the predicted\nclass always comes from the trained pipeline's `predict()` method, never\nfrom the band. Recommendations are conservative inspection suggestions -\nnever automated machinery control instructions and never safety guarantees;\na *No Failure* response does not imply safe operation.\n\n**Endpoints.** `GET /api/health` (readiness), `GET /api/data/summary`\n(Stage 1 dataset statistics), `GET /api/model/metrics` (stored Stage 2\nevaluation evidence), `POST /api/predict` (single prediction, persisted),\n`GET /api/predictions` (history), `GET /api/predictions/export` (CSV),\n`POST /api/predict/batch` (CSV batch upload, non-persisting, Stage 5),\n`GET /api/predict/batch/template` (sample CSV template),\n`GET /api/monitoring/replay/meta` and `GET /api/monitoring/replay/{index}`\n(explicitly SIMULATED training-partition replay, Stage 5) and\n`GET /api/artifacts/charts/{name}` (read-only approved chart artifacts,\nStage 5). The illustrative request values shown in examples are labelled\nas such and are not real machine measurements.\n",
     "version": "1.0.0"
   },
   "paths": {
@@ -51,6 +51,9 @@
             "description": "Summary artifact missing or malformed.",
             "content": {
               "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
                 "example": {
                   "error": {
                     "code": "analytics_artifact_unavailable",
@@ -86,6 +89,9 @@
             "description": "Metrics artifacts missing/malformed or version mismatch.",
             "content": {
               "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
                 "example": {
                   "error": {
                     "code": "metrics_model_version_mismatch",
@@ -131,6 +137,9 @@
             "description": "Invalid request (missing/unexpected fields, invalid category, wrong types, boolean or non-finite values, out-of-domain values). No prediction record is created.",
             "content": {
               "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
                 "examples": {
                   "invalid_category": {
                     "summary": "Unknown machine type",
@@ -176,6 +185,9 @@
             "description": "Model unavailable (missing/corrupt/incompatible artifact) or persistence failure. No fabricated prediction, no history entry on failure.",
             "content": {
               "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
                 "examples": {
                   "model_unavailable": {
                     "value": {
@@ -269,10 +281,33 @@
             }
           },
           "422": {
-            "description": "Invalid pagination or filter parameters."
+            "description": "Invalid pagination or filter parameters.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "validation_error",
+                    "message": "Request validation failed: limit: Input should be less than or equal to 100",
+                    "fields": [
+                      "query.limit"
+                    ]
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Database unavailable."
+            "description": "Database unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -323,7 +358,281 @@
             }
           },
           "503": {
-            "description": "Database unavailable."
+            "description": "Database unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/predict/batch": {
+      "post": {
+        "tags": [
+          "batch"
+        ],
+        "summary": "Predict machine failure for a batch of CSV rows (non-persisting)",
+        "description": "Accepts one multipart/form-data file part named `file` containing UTF-8 CSV text with EXACTLY the six documented API-compatible headers (machine_type, air_temperature, process_temperature, rotational_speed, torque, tool_wear; any order, no duplicates, no missing or unexpected columns). Limits: the CSV file must be at most 1 MiB and contain at most 1000 data rows. Valid rows are predicted by the same checksum-verified Stage 2 Decision Tree pipeline used by POST /api/predict; invalid rows are returned row-wise with actionable errors, so mixed valid/invalid uploads succeed partially. Batch assessments are NON-PERSISTING by design: nothing is written to the prediction history. The failure score is an uncalibrated model-estimated probability on the synthetic AI4I 2020 benchmark; risk bands are heuristic display buckets.",
+        "operationId": "post_predict_batch_api_predict_batch_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_post_predict_batch_api_predict_batch_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Row-wise outcomes (results + errors), even when some rows are invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchPredictionResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Upload exceeds the documented size limits (1 MiB CSV file; outer multipart body guard).",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "request_too_large",
+                    "message": "The request body exceeds the maximum accepted size ..."
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Structural CSV problems: empty file, invalid encoding, malformed CSV, invalid/missing/duplicate headers, or more than 1000 data rows.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_headers": {
+                    "value": {
+                      "error": {
+                        "code": "invalid_headers",
+                        "message": "The CSV header must be exactly the six documented API-compatible headers (any order): missing header(s): torque; unexpected header(s): tool_wear_minutes."
+                      }
+                    }
+                  },
+                  "row_limit_exceeded": {
+                    "value": {
+                      "error": {
+                        "code": "row_limit_exceeded",
+                        "message": "The CSV contains more than 1000 data rows."
+                      }
+                    }
+                  },
+                  "invalid_encoding": {
+                    "value": {
+                      "error": {
+                        "code": "invalid_encoding",
+                        "message": "The uploaded file is not valid UTF-8 text."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Model unavailable or incompatible; nothing is predicted and nothing is persisted.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "model_unavailable",
+                    "message": "Prediction service is unavailable: no checksum-verified model is loaded."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/predict/batch/template": {
+      "get": {
+        "tags": [
+          "batch"
+        ],
+        "summary": "Download the documented sample CSV template",
+        "description": "Returns the sample CSV template for POST /api/predict/batch: the six documented API-compatible headers followed by four clearly-labelled illustrative example rows (synthetic values, documented as such - not real machine measurements and not expected outcomes). The template is itself a valid upload. Text cells are protected against spreadsheet formula injection.",
+        "operationId": "get_batch_template_api_predict_batch_template_get",
+        "responses": {
+          "200": {
+            "description": "CSV template (text/csv; charset=utf-8) as a download attachment.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "machine_type,air_temperature,process_temperature,rotational_speed,torque,tool_wear\r\nL,298.1,308.6,1551,42.8,0\r\n"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/monitoring/replay/meta": {
+      "get": {
+        "tags": [
+          "monitoring"
+        ],
+        "summary": "Simulated monitoring replay metadata (read-only, simulated)",
+        "description": "Metadata for the explicitly SIMULATED monitoring feature: the replay sequence is the documented training-partition records of the official AI4I 2020 dataset in original file order. This is NOT live sensor monitoring and NOT a chronological history of one machine. Held-out test records are never served. Replay assessments are never persisted.",
+        "operationId": "get_replay_meta_api_monitoring_replay_meta_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayMetaResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Model unavailable, or the verified dataset/manifest is unavailable."
+          }
+        }
+      }
+    },
+    "/api/monitoring/replay/{index}": {
+      "get": {
+        "tags": [
+          "monitoring"
+        ],
+        "summary": "One simulated replay step: actual training record + live inference",
+        "description": "Returns replay step `index` (0-based, within the documented training-partition sequence): the actual six sensor values from the official dataset, the recorded historical failure label (transparency only, not a live outcome) and the inference of the same checksum-verified pipeline used by POST /api/predict. Simulated data; never persisted; held-out test records are never served.",
+        "operationId": "get_replay_record_api_monitoring_replay__index__get",
+        "parameters": [
+          {
+            "name": "index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "0-based replay position.",
+              "title": "Index"
+            },
+            "description": "0-based replay position."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayRecordResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Index outside the replay sequence (0 .. total_records-1).",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "replay_index_out_of_range",
+                    "message": "Replay index 8000 is outside the sequence of 8000 training-partition records."
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Model or verified dataset unavailable."
+          }
+        }
+      }
+    },
+    "/api/artifacts/charts/{name}": {
+      "get": {
+        "tags": [
+          "artifacts"
+        ],
+        "summary": "Serve one approved, read-only chart artifact (PNG)",
+        "description": "Returns a chart image generated by the approved Stage 1/2 analysis pipelines, streamed read-only from the committed artifacts directory. Only filenames on the strict allowlist (the charts recorded in the committed charts manifest, with verified SHA-256) are served; path traversal, encoded traversal, symlink escapes and checksum mismatches are rejected with HTTP 404. This endpoint never exposes datasets, model files, configuration or arbitrary filesystem content, and it never generates or re-evaluates benchmark results.",
+        "operationId": "get_chart_artifact_api_artifacts_charts__name__get",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The approved chart artifact (image/png).",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or disallowed chart name (including traversal attempts, symlink escapes, missing files and checksum mismatches). The message is identical for every rejection.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "artifact_not_found",
+                    "message": "No approved chart artifact with this name exists."
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The artifacts directory or charts manifest is unavailable.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "analytics_artifact_unavailable",
+                    "message": "Chart artifacts are not available on this deployment."
+                  }
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -341,6 +650,240 @@
   },
   "components": {
     "schemas": {
+      "BatchPredictionResponse": {
+        "properties": {
+          "model_version": {
+            "type": "string",
+            "title": "Model Version",
+            "description": "Active model version used for all successful rows."
+          },
+          "total_data_rows": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total Data Rows",
+            "description": "Number of CSV data rows received (header excluded)."
+          },
+          "valid_rows": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Valid Rows",
+            "description": "Rows that were predicted successfully."
+          },
+          "invalid_rows": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Invalid Rows",
+            "description": "Rows rejected with validation errors."
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/BatchRowResult"
+            },
+            "type": "array",
+            "title": "Results",
+            "description": "Row-wise successful predictions, ordered by row_number."
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/BatchRowError"
+            },
+            "type": "array",
+            "title": "Errors",
+            "description": "Row-wise validation failures, ordered by row_number."
+          },
+          "persisted": {
+            "type": "boolean",
+            "title": "Persisted",
+            "description": "Always false: batch assessments are non-persisting by design and never populate the prediction history."
+          },
+          "scope_note": {
+            "type": "string",
+            "title": "Scope Note",
+            "description": "Honest-labelling note describing the batch scope and non-persistence."
+          },
+          "score_terminology": {
+            "type": "string",
+            "title": "Score Terminology",
+            "description": "Fixed honest-terminology note explaining what the score is and is not."
+          }
+        },
+        "type": "object",
+        "required": [
+          "model_version",
+          "total_data_rows",
+          "valid_rows",
+          "invalid_rows",
+          "results",
+          "errors",
+          "persisted",
+          "scope_note",
+          "score_terminology"
+        ],
+        "title": "BatchPredictionResponse",
+        "description": "200 response for POST /api/predict/batch (row-wise outcomes)."
+      },
+      "BatchRowError": {
+        "properties": {
+          "row_number": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Row Number",
+            "description": "1-based data row number that was rejected."
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/BatchRowErrorItem"
+            },
+            "type": "array",
+            "title": "Errors",
+            "description": "All validation problems found in this row."
+          }
+        },
+        "type": "object",
+        "required": [
+          "row_number",
+          "errors"
+        ],
+        "title": "BatchRowError",
+        "description": "One rejected CSV row with actionable per-field errors."
+      },
+      "BatchRowErrorItem": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field",
+            "description": "Offending field name, or \"row\" for row-level problems (e.g. wrong cell count)."
+          },
+          "code": {
+            "type": "string",
+            "title": "Code",
+            "description": "Machine-readable error code, e.g. invalid_number, invalid_category, out_of_domain."
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "Actionable, human-readable explanation."
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "code",
+          "message"
+        ],
+        "title": "BatchRowErrorItem",
+        "description": "One field-level validation error inside a row."
+      },
+      "BatchRowResult": {
+        "properties": {
+          "row_number": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Row Number",
+            "description": "1-based data row number (1 = first row after the header)."
+          },
+          "machine_type": {
+            "type": "string",
+            "title": "Machine Type",
+            "description": "Machine quality type used for the prediction (L, M or H)."
+          },
+          "air_temperature": {
+            "type": "number",
+            "title": "Air Temperature",
+            "description": "Air temperature in kelvin [K] as parsed from the CSV."
+          },
+          "process_temperature": {
+            "type": "number",
+            "title": "Process Temperature",
+            "description": "Process temperature in kelvin [K] as parsed from the CSV."
+          },
+          "rotational_speed": {
+            "type": "number",
+            "title": "Rotational Speed",
+            "description": "Rotational speed in rpm as parsed from the CSV."
+          },
+          "torque": {
+            "type": "number",
+            "title": "Torque",
+            "description": "Torque in newton metres [Nm] as parsed from the CSV."
+          },
+          "tool_wear": {
+            "type": "number",
+            "title": "Tool Wear",
+            "description": "Tool wear in minutes [min] as parsed from the CSV."
+          },
+          "machine_failure": {
+            "type": "integer",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Machine Failure",
+            "description": "Predicted class from the trained pipeline's predict(): 1 = failure, 0 = no failure."
+          },
+          "prediction_label": {
+            "type": "string",
+            "title": "Prediction Label",
+            "description": "\"Failure\" or \"No Failure\" (same evidence as machine_failure)."
+          },
+          "failure_score": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Failure Score",
+            "description": "Estimated failure score (uncalibrated model-estimated probability on the synthetic benchmark)."
+          },
+          "risk_band": {
+            "type": "string",
+            "title": "Risk Band",
+            "description": "Heuristic display band: Low < 0.30, Moderate < 0.70, High >= 0.70."
+          },
+          "model_version": {
+            "type": "string",
+            "title": "Model Version",
+            "description": "Active model version string used for every row."
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings",
+            "description": "Out-of-training-range reliability warnings for this row (empty when in range)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "row_number",
+          "machine_type",
+          "air_temperature",
+          "process_temperature",
+          "rotational_speed",
+          "torque",
+          "tool_wear",
+          "machine_failure",
+          "prediction_label",
+          "failure_score",
+          "risk_band",
+          "model_version",
+          "warnings"
+        ],
+        "title": "BatchRowResult",
+        "description": "One successfully predicted CSV row."
+      },
+      "Body_post_predict_batch_api_predict_batch_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "title": "File",
+            "description": "CSV file (UTF-8, six documented headers, <= 1 MiB, <= 1000 data rows)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_post_predict_batch_api_predict_batch_post"
+      },
       "DataSummaryResponse": {
         "properties": {
           "source": {
@@ -437,6 +980,72 @@
         "title": "DataSummaryResponse",
         "description": "GET /api/data/summary - real Stage 1 statistics, no fallbacks."
       },
+      "ErrorBody": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code",
+            "description": "Machine-readable error code, e.g. validation_error, model_unavailable."
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "Human-readable explanation safe to display (no stack traces)."
+          },
+          "fields": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fields",
+            "description": "Offending field names, when the error is field-specific."
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ErrorBody",
+        "description": "Approved error object (docs/04): code, message, optional fields."
+      },
+      "ErrorResponse": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorBody"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "title": "ErrorResponse",
+        "description": "Envelope for every non-2xx response.",
+        "examples": [
+          {
+            "error": {
+              "code": "model_unavailable",
+              "message": "Model artifact failed integrity verification and was not loaded. Only checksum-verified trusted artifacts are accepted."
+            }
+          },
+          {
+            "error": {
+              "code": "validation_error",
+              "fields": [
+                "machine_type"
+              ],
+              "message": "Request validation failed: machine_type: Input should be 'L', 'M' or 'H'"
+            }
+          }
+        ]
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -479,6 +1088,18 @@
             "title": "Model Version",
             "description": "Active model version, or null when no model is loaded."
           },
+          "model_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Error",
+            "description": "Sanitized startup failure reason when no model is loaded (no filesystem paths, no exception traces), else null."
+          },
           "database": {
             "type": "string",
             "enum": [
@@ -504,6 +1125,7 @@
           "status",
           "model_loaded",
           "model_version",
+          "model_error",
           "database",
           "app",
           "api_version"
@@ -912,6 +1534,205 @@
         ],
         "title": "PredictionResponse",
         "description": "201 response for POST /api/predict (docs/04 contract + additive labels)."
+      },
+      "ReplayInference": {
+        "properties": {
+          "machine_failure": {
+            "type": "integer",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Machine Failure",
+            "description": "Predicted class from pipeline.predict()."
+          },
+          "prediction_label": {
+            "type": "string",
+            "title": "Prediction Label",
+            "description": "\"Failure\" or \"No Failure\"."
+          },
+          "failure_score": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Failure Score",
+            "description": "Estimated failure score (uncalibrated, synthetic benchmark)."
+          },
+          "risk_band": {
+            "type": "string",
+            "title": "Risk Band",
+            "description": "Heuristic display band (Low/Moderate/High)."
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings",
+            "description": "Reliability warnings (e.g. out-of-training-range values)."
+          },
+          "model_version": {
+            "type": "string",
+            "title": "Model Version",
+            "description": "Model version used for this inference."
+          }
+        },
+        "type": "object",
+        "required": [
+          "machine_failure",
+          "prediction_label",
+          "failure_score",
+          "risk_band",
+          "warnings",
+          "model_version"
+        ],
+        "title": "ReplayInference"
+      },
+      "ReplayMetaResponse": {
+        "properties": {
+          "simulated": {
+            "type": "boolean",
+            "title": "Simulated",
+            "description": "Always true: this feature replays recorded benchmark data."
+          },
+          "total_records": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Total Records",
+            "description": "Number of records in the replay sequence (training partition size)."
+          },
+          "sequence": {
+            "type": "string",
+            "title": "Sequence",
+            "description": "How the replay sequence is defined."
+          },
+          "fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Fields",
+            "description": "Approved sensor fields returned per step."
+          },
+          "field_units": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Field Units",
+            "description": "Units per sensor field."
+          },
+          "model_version": {
+            "type": "string",
+            "title": "Model Version",
+            "description": "Active model version used for replay inference."
+          },
+          "dataset": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Dataset",
+            "description": "Dataset provenance (name, DOI, SHA-256)."
+          },
+          "persisted": {
+            "type": "boolean",
+            "title": "Persisted",
+            "description": "Always false: replay assessments never write to the prediction history."
+          },
+          "scope_note": {
+            "type": "string",
+            "title": "Scope Note",
+            "description": "Honest-scope note (simulated data, not live monitoring)."
+          },
+          "provenance_note": {
+            "type": "string",
+            "title": "Provenance Note",
+            "description": "Record provenance note."
+          },
+          "recorded_label_note": {
+            "type": "string",
+            "title": "Recorded Label Note",
+            "description": "Explanation of the recorded historical label field."
+          }
+        },
+        "type": "object",
+        "required": [
+          "simulated",
+          "total_records",
+          "sequence",
+          "fields",
+          "field_units",
+          "model_version",
+          "dataset",
+          "persisted",
+          "scope_note",
+          "provenance_note",
+          "recorded_label_note"
+        ],
+        "title": "ReplayMetaResponse"
+      },
+      "ReplayRecordResponse": {
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Index",
+            "description": "0-based position in the replay sequence."
+          },
+          "total_records": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Total Records",
+            "description": "Sequence length (training partition size)."
+          },
+          "simulated": {
+            "type": "boolean",
+            "title": "Simulated",
+            "description": "Always true."
+          },
+          "persisted": {
+            "type": "boolean",
+            "title": "Persisted",
+            "description": "Always false: nothing is written for replay steps."
+          },
+          "source": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Source",
+            "description": "Record provenance (source dataset row / UDI, training partition)."
+          },
+          "inputs": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Inputs",
+            "description": "The six actual sensor values of the dataset record."
+          },
+          "recorded": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Recorded",
+            "description": "Recorded historical label from the dataset (transparency only)."
+          },
+          "inference": {
+            "$ref": "#/components/schemas/ReplayInference",
+            "description": "Live inference result from the trained pipeline."
+          },
+          "scope_note": {
+            "type": "string",
+            "title": "Scope Note",
+            "description": "Honest-scope note."
+          }
+        },
+        "type": "object",
+        "required": [
+          "index",
+          "total_records",
+          "simulated",
+          "persisted",
+          "source",
+          "inputs",
+          "recorded",
+          "inference",
+          "scope_note"
+        ],
+        "title": "ReplayRecordResponse"
       },
       "ValidationError": {
         "properties": {
