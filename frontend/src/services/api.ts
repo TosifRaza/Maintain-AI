@@ -216,9 +216,18 @@ export async function exportPredictionsCsv(
   const qs = search.toString()
 
   const response = await apiRequestRaw(`/api/predictions/export${qs ? `?${qs}` : ''}`, options)
+  // Content-Disposition is NOT a CORS-safelisted response header, so in the
+  // default cross-origin setup (Vite 5173 -> API 8000) the browser hides it.
+  // We use it when readable (same-origin deployments) and otherwise generate
+  // a deterministic filename following the backend's naming convention
+  // (predictions_export_YYYYMMDD_HHMMSSZ.csv). The CSV content itself always
+  // comes from the backend unchanged.
   const disposition = response.headers.get('content-disposition') ?? ''
   const match = /filename="?([^";]+)"?/i.exec(disposition)
-  const filename = match?.[1] ?? 'predictions_export.csv'
+  const now = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const stamp = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}_${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}Z`
+  const filename = match?.[1] ?? `predictions_export_${stamp}.csv`
   const blob = await response.blob()
   return { filename, blob }
 }
