@@ -1,0 +1,56 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* MAINTAIN AI design system base (Stage 4).
+   Tokens live in tailwind.config.ts; this file holds element-level rules. */
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    @apply bg-workspace text-ink font-sans text-body;
+  }
+
+  /* Visible focus indicators for keyboard navigation (WCAG 2.4.7). */
+  :focus-visible {
+    outline: 2px solid theme('colors.teal.600');
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  /* Reduced-motion support (WCAG 2.3.3 / prefers-reduced-motion). */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  /* Consistent chart container header used across all pages. */
+  .chart-caption {
+    @apply text-micro text-muted;
+  }
+
+  /* Screen-reader-only helper for chart summaries and hidden labels. */
+  .sr-only-focusable:not(:focus):not(:focus-within) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border-width: 0;
+  }
+}

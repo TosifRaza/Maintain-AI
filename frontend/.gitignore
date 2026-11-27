@@ -1,0 +1,13 @@
+# Frontend build output
+dist/
+node_modules/
+
+# Local environment (never commit)
+.env
+.env.local
+.env.*.local
+
+# Test artifacts
+playwright-report/
+test-results/
+coverage/
