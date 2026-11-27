@@ -1,8 +1,8 @@
 # MAINTAIN AI | Implementation repository
 
-Version 1.3 — 27 November 2026 | MCA Section C
+Version 1.4 — 27 November 2026 | MCA Section C
 
-Status: Stage 1 (dataset validation, data engineering, EDA), Stage 2 (ML core: baselines, five-fold CV, grid search, model selection lock, single held-out test evaluation, serialization, prediction module) and **Stage 3 (FastAPI backend + SQLite persistence) implemented and verified**. Frontend (Stage 4) not started. Corrections to the Stage 2 report are documented in `reports/stage2_errata_and_verification_notes.md`; the original report is preserved unchanged as a historical record.
+Status: Stage 1 (dataset validation, data engineering, EDA), Stage 2 (ML core: baselines, five-fold CV, grid search, model selection lock, single held-out test evaluation, serialization, prediction module), Stage 3 (FastAPI backend + SQLite persistence) and **Stage 4 (React + TypeScript frontend, full-stack integration) implemented and verified**. Corrections to the Stage 2 report are documented in `reports/stage2_errata_and_verification_notes.md`; the original report is preserved unchanged as a historical record.
 
 ## Planning baseline (unchanged — read in this order)
 
@@ -31,10 +31,14 @@ The new baseline supersedes earlier illustrative diagrams where they imply login
 | Node.js / npm (needed from Stage 4) | 24.22.3 / 11.19.1 (nothing installed yet) |
 | Git | 2.47.3 |
 
-## Repository layout (after Stage 3)
+## Repository layout (after Stage 4)
 
 ```
 maintain-ai/
+  frontend/         Stage 4 React + TypeScript application (Vite, Tailwind,
+                    React Router, Recharts, Lucide; Vitest + RTL unit tests,
+                    Playwright T09 end-to-end suite; screenshots in
+                    reports/stage4_screenshots/)
   ml/features.py    canonical six-feature allowlist, raw->API mapping, exclusions
   ml/data.py        BOM-safe loader, schema-drift rejection, integrity validation,
                     deterministic stratified split, manifest writers, CLI
@@ -110,6 +114,24 @@ python -m uvicorn backend.app.main:create_app --factory --host 127.0.0.1 --port 
 #   then open http://127.0.0.1:8000/docs (Swagger UI); usage examples in
 #   reports/api_usage_examples.md; verbatim smoke-test session in
 #   reports/stage3_smoke_test_log.txt; re-run via bash scripts/run_smoke_test.sh
+
+# 8. Stage 4 frontend (separate terminal; keep the backend running)
+cd frontend
+npm ci                          # or: npm install  (installs pinned deps)
+npm run dev                     # http://localhost:5173 (CORS default origin)
+#   the app talks to http://127.0.0.1:8000 (override with frontend/.env:
+#   VITE_API_BASE_URL, documented in frontend/.env.example)
+
+# 9. Stage 4 quality gates (from frontend/)
+npm run typecheck               # tsc --noEmit (strict)
+npm run lint                    # eslint, zero warnings
+npm test                        # 57 Vitest + RTL unit/component tests
+npx playwright install chromium # once, if browsers are not cached
+npm run test:e2e                # T09 full-stack suite (auto-starts backend on
+#                                a dedicated temp DB data/runtime/e2e_t09.db
+#                                and the Vite dev server; stop dev servers
+#                                on ports 8000/5173 first)
+npm run build                   # production build (dist/, type-checked)
 ```
 
 Everything is deterministic: the split seed is 42, the dataset checksum is asserted at load, `make_stratified_split` re-run twice produces identical indices (verified by tests), all five CV folds are shared across all models and the grid search, and the model selection rule is a pure function of the tuned CV results (verified by tests). Relative paths only; no machine-specific configuration is required.
@@ -143,6 +165,15 @@ Everything is deterministic: the split seed is 42, the dataset checksum is asser
 - Security/config: `.env.example` documents APP_HOST/APP_PORT/DB_PATH/ARTIFACTS_DIR/MODEL_DIR/ALLOWED_ORIGINS; localhost binding by default; CORS restricted to explicitly configured origins (wildcard rejected at startup, no credentials); no stack traces in responses (structured error envelope only); CSV export sanitized against spreadsheet formula injection.
 - Tests: 97 Stage 3 checks (T05-T08, T10, risk-band boundaries, contract drift) + 71 Stage 1/2 regression checks = 168 passing in one run (15.78 s). Live uvicorn smoke test of all 18 scenarios (health, predictions, validation errors, analytics, history, CSV, CORS allow/deny, 404, Swagger UI) recorded verbatim in `reports/stage3_smoke_test_log.txt`.
 
+## Stage 4 key facts (from actual runs)
+
+- Frontend: React 18 + TypeScript (strict) + Vite 5 + Tailwind CSS 3 + React Router 6 + Recharts 2 + Lucide icons; pinned versions, committed `package-lock.json`; runs fully locally (no external fonts, no paid services; Inter is used when locally available with a system sans-serif fallback).
+- Typed API client built on the committed OpenAPI schema: one function per contract endpoint, runtime structural validation of responses, per-request AbortController timeout, and a typed error hierarchy (backend-unavailable / timeout / HTTP 422·503 envelope / malformed response). NO retries and NO fabricated fallback data anywhere — POST /api/predict is never double-fired (duplicate-submit prevention).
+- Six pages: Overview (KPI tiles + four charts, all numbers from live API artifacts), Failure Prediction (six-field form mirroring the backend contract, score gauge with Low/Moderate/High bands, server warnings, honest 503/422 states), Dataset Analytics (scope-labelled statistics; five-number summaries instead of fabricated histograms), Model Lab (comparison/CV/tuning/final-evaluation/importance tabs; confusion matrix with correct axes; ROC/PR curves documented as unavailable instead of invented), Prediction History (backend pagination, filter, CSV export, details dialog, page-only search clearly labelled), About Project (academic page incl. CORS-not-authentication and body-size clarifications and the preserved interrupted-run uncertainty).
+- Accessibility: semantic HTML, skip link, visible focus rings, aria-wired form errors, keyboard-operable tabs/dialog/rows, reduced-motion support, status text always paired with colour, screen-reader chart summaries.
+- Tests: 57 Vitest + RTL unit/component tests (fixtures are recorded live responses, used only in isolated tests) + Playwright T09 suite executing all 15 authorized full-stack scenarios against the real backend (temporary SQLite `data/runtime/e2e_t09.db`) and the real Vite server; typecheck, lint (zero warnings) and production build all green; 18 real screenshots in `reports/stage4_screenshots/`; preflight findings in `reports/stage4_preflight_verification.md`.
+- Honest-UI rules: predicted class always from the backend's `machine_failure`; No Failure carries a not-a-safety-guarantee disclaimer; out-of-distribution values are accepted and shown with the server's reliability warnings; error/empty/loading states never fabricate data; CSV export preserves the backend's sanitizer and passes only the supported `machine_failure` filter.
+
 ## Next stages (not started)
 
-Stage 4 (React frontend) will consume this API only (UI never computes substitute predictions); it requires explicit approval. Stage 5 (QA/enhancements, optional batch/replay) and Stage 6 (academic deliverables) follow docs/06 stage gates. **Nothing beyond Stage 3 exists yet.**
+Stage 5 (QA/enhancements, optional batch/replay) and Stage 6 (academic deliverables) follow docs/06 stage gates and require explicit approval. **Nothing beyond Stage 4 exists yet.**
