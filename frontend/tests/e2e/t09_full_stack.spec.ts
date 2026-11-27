@@ -495,7 +495,8 @@ test('keyboard-only navigation: skip link, sidebar order, drawer focus and Escap
   await expect(page.locator('#main-content')).toBeFocused()
   // The skip link target must be a real focus target for keyboard users.
   await page.evaluate(() => {
-    ;(document.querySelector('#main-content') as HTMLElement | null)?.blur()
+    const main = document.querySelector('#main-content') as HTMLElement | null
+    main?.blur()
   })
 
   // Mobile drawer: opens via keyboard, traps focus, closes on Escape.

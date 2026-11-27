@@ -87,6 +87,9 @@ export function AppShell({
   // opener when dismissed (WCAG 2.1.2 / ARIA dialog pattern).
   useEffect(() => {
     if (!drawerOpen) return
+    // Capture the current node so the cleanup restores focus to the same
+    // button that opened the drawer, even if the ref is reassigned later.
+    const menuButton = menuButtonRef.current
     const panel = drawerPanelRef.current
     const first = panel?.querySelector<HTMLElement>('a[href], button:not([disabled])')
     ;(first ?? panel)?.focus()
@@ -97,7 +100,7 @@ export function AppShell({
     document.addEventListener('keydown', onKeyDown)
     return () => {
       document.removeEventListener('keydown', onKeyDown)
-      menuButtonRef.current?.focus()
+      menuButton?.focus()
     }
   }, [drawerOpen])
 

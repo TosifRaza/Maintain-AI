@@ -1,0 +1,72 @@
+{
+  "shots": [
+    {
+      "name": "01_overview_dashboard_1440.png",
+      "ok": true
+    },
+    {
+      "name": "02_predict_input_1440.png",
+      "ok": true
+    },
+    {
+      "name": "16_empty_filter_state_1440.png",
+      "ok": true
+    },
+    {
+      "name": "03_predict_result_1440.png",
+      "ok": true
+    },
+    {
+      "name": "04_predict_out_of_distribution_warning_1440.png",
+      "ok": true
+    },
+    {
+      "name": "05_dataset_analytics_with_charts_1440.png",
+      "ok": true
+    },
+    {
+      "name": "06_model_lab_comparison_1440.png",
+      "ok": true
+    },
+    {
+      "name": "07_model_lab_roc_pr_curves_1440.png",
+      "ok": true
+    },
+    {
+      "name": "08_prediction_history_1440.png",
+      "ok": true
+    },
+    {
+      "name": "09_batch_assessment_1440.png",
+      "ok": true
+    },
+    {
+      "name": "10_batch_results_1440.png",
+      "ok": true
+    },
+    {
+      "name": "11_simulated_monitoring_replay_1440.png",
+      "ok": true
+    },
+    {
+      "name": "12_about_project_1440.png",
+      "ok": true
+    },
+    {
+      "name": "13_mobile_dashboard_360.png",
+      "ok": true
+    },
+    {
+      "name": "14_mobile_predict_360.png",
+      "ok": true
+    },
+    {
+      "name": "15_mobile_monitoring_360.png",
+      "ok": true
+    },
+    {
+      "name": "16_error_and_empty_states_1440.png",
+      "ok": true
+    }
+  ]
+}

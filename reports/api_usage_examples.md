@@ -1,4 +1,4 @@
-# MAINTAIN AI — API usage examples (Stage 3)
+# MAINTAIN AI — API usage examples (Stages 3–5)
 
 Reproducible requests against the local backend. All values in the examples
 are **illustrative** — they are not real machine measurements and no expected
@@ -24,6 +24,21 @@ version (insert-only) and then serves:
 | `/api/predict` | POST | one prediction, persisted, HTTP 201 |
 | `/api/predictions` | GET | paginated history, filterable |
 | `/api/predictions/export` | GET | CSV export of the same records |
+| `/api/predict/batch` | POST | CSV batch upload (Stage 5), non-persisting, row-wise outcomes |
+| `/api/predict/batch/template` | GET | sample CSV template with labelled illustrative rows (Stage 5) |
+| `/api/monitoring/replay/meta` | GET | SIMULATED training-partition replay metadata (Stage 5) |
+| `/api/monitoring/replay/{index}` | GET | one replay step: actual record + live inference (Stage 5) |
+| `/api/artifacts/charts/{name}` | GET | read-only approved chart artifacts, checksum-verified (Stage 5) |
+
+Stage 5 runtime protections: POST /api/predict bodies are limited to 32 KiB and
+POST /api/predict/batch to 1 MiB + 64 KiB of multipart framing by a bounded-
+reading middleware that does NOT trust Content-Length; oversized requests get a
+structured HTTP 413 `{error:{code:"request_too_large"}}`. The CSV file part
+itself must be ≤ 1 MiB (code `file_too_large`) with ≤ 1000 data rows. CORS now
+exposes the `Content-Disposition` header to the approved origins so the browser
+receives the real backend-generated CSV filename (this is a cross-origin
+sharing policy — not authentication, and it does not protect the backend from
+non-browser clients).
 
 Interactive documentation: open <http://127.0.0.1:8000/docs> (Swagger UI) or
 `/redoc`. The raw OpenAPI 3.1 schema is at `/openapi.json` and is exported to
@@ -166,3 +181,100 @@ Only origins listed in `ALLOWED_ORIGINS` (`.env`, default
 `access-control-allow-origin`. Requests from any other origin get no CORS
 grant (browsers block the response); wildcard `*` is rejected at startup.
 No credentials/cookies are involved.
+
+
+## 9. Batch prediction (Stage 5, non-persisting)
+
+Download the documented sample template (six approved headers + four clearly
+labelled illustrative rows; the template is itself a valid upload):
+
+```bash
+curl -OJ http://127.0.0.1:8000/api/predict/batch/template
+# -> maintain_ai_batch_template_illustrative.csv
+```
+
+Upload a mixed valid/invalid CSV (row-wise outcomes; valid rows are predicted,
+invalid rows carry actionable errors, and NOTHING is persisted to history):
+
+```bash
+cat > demo_batch.csv <<'CSV'
+machine_type,air_temperature,process_temperature,rotational_speed,torque,tool_wear
+L,298.1,308.6,1551,42.8,0
+M,298,308,1500,95,80
+M,298,308,1500,bad,80
+CSV
+curl -s -F "file=@demo_batch.csv;type=text/csv" http://127.0.0.1:8000/api/predict/batch
+```
+
+Actual response shape (truncated):
+
+```json
+{
+  "model_version": "v1.0.0-20261127-decision_tree-2adf8c63",
+  "total_data_rows": 3, "valid_rows": 2, "invalid_rows": 1,
+  "results": [
+    {"row_number": 1, "machine_type": "L", "machine_failure": 0,
+     "failure_score": 0.000389, "risk_band": "Low", "warnings": []}
+  ],
+  "errors": [
+    {"row_number": 3,
+     "errors": [{"field": "torque", "code": "invalid_number",
+                 "message": "\"bad\" is not a valid number for torque."}]}
+  ],
+  "persisted": false,
+  "scope_note": "Batch assessments are ... NOT persisted ..."
+}
+```
+
+Structural rejections use the approved error envelope:
+
+| Situation | Status | Code |
+|---|---|---|
+| empty file / header-only file | 422 | `empty_file` |
+| not valid UTF-8 | 422 | `invalid_encoding` |
+| binary (NUL) content | 422 | `malformed_csv` |
+| missing / unexpected / duplicate headers | 422 | `invalid_headers` |
+| more than 1000 data rows | 422 | `row_limit_exceeded` |
+| CSV file > 1 MiB | 413 | `file_too_large` (or `request_too_large` from the body guard) |
+| model unavailable/incompatible | 503 | `model_unavailable` / `model_incompatible` |
+
+## 10. Simulated monitoring replay (Stage 5 — explicitly SIMULATED)
+
+```bash
+curl http://127.0.0.1:8000/api/monitoring/replay/meta
+# {"simulated": true, "total_records": 8000, "sequence": "training-partition
+#  records in original dataset file order ...", "persisted": false, ...}
+
+curl http://127.0.0.1:8000/api/monitoring/replay/0
+# {"index": 0, "source": {"dataset_row_udi": 1, "partition": "training"},
+#  "inputs": {"machine_type": "M", "air_temperature": 298.1, ...},
+#  "recorded": {"machine_failure": 0, "note": "... transparency only ..."},
+#  "inference": {"machine_failure": 0, "failure_score": 0.000389,
+#                "risk_band": "Low", "model_version": "v1.0.0-..."},
+#  "simulated": true, "persisted": false, ...}
+```
+
+Scope rules enforced and tested: the sequence contains ONLY the 8,000
+training-partition rows from the committed split manifest (held-out test rows
+are never served), every reading is an actual dataset record identified by its
+source UDI, inference always uses the same trained pipeline, and nothing is
+persisted. Out-of-range index -> 422 `replay_index_out_of_range`.
+
+## 11. Chart artifacts (Stage 5, read-only)
+
+```bash
+curl -s -o chart.png -w "%{http_code} %{content_type}\n" \
+  http://127.0.0.1:8000/api/artifacts/charts/09_correlation_heatmap.png
+# 200 image/png
+
+curl -s http://127.0.0.1:8000/api/artifacts/charts/../../models/best_model_pointer.json
+# {"error":{"code":"artifact_not_found","message":"No approved chart artifact
+#  with this name exists."}}
+```
+
+Only the 20 filenames recorded in the committed `artifacts/charts_manifest.json`
+(strict `NN_lowercase_snake_case.png` pattern) are served, and each file's
+SHA-256 is verified against that manifest before streaming; traversal payloads,
+symlink escapes, unknown names and tampered files all receive the SAME constant
+404 envelope. No dataset, model, configuration or arbitrary filesystem content
+is reachable through this endpoint, and no evaluation is performed.
