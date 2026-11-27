@@ -16,10 +16,9 @@ nbformat==5.10.4
 nbclient==0.10.4
 ipykernel==7.2.0
 
-# --- Stage 3 will additionally pin (already verified in reference environment,
-#     intentionally not listed until the backend stage begins): ---
-# fastapi==0.128.0
-# uvicorn==0.44.0
-# pydantic==2.12.5
-# python-multipart==0.0.24
-# httpx==0.28.1   (FastAPI TestClient dependency)
+# --- Runtime: Stage 3 backend (verified in the reference environment) ---
+fastapi==0.128.0
+uvicorn==0.44.0
+pydantic==2.12.5
+python-multipart==0.0.24
+httpx==0.28.1   # FastAPI TestClient dependency (backend tests)

@@ -1,0 +1,951 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "MAINTAIN AI Predictive Maintenance API",
+    "description": "\nMachine-failure prediction API for the MAINTAIN AI project (MCA final-year\nproject), backed by the frozen Stage 2 Decision Tree pipeline trained on the\nofficial UCI AI4I 2020 synthetic benchmark dataset.\n\n**Honest-model disclaimer.** The estimated failure score is an *uncalibrated\nmodel-estimated probability learned from a synthetic benchmark* - not a\nguaranteed real-world failure probability. Risk bands (Low / Moderate /\nHigh) are heuristic display buckets derived from the score; the predicted\nclass always comes from the trained pipeline's `predict()` method, never\nfrom the band. Recommendations are conservative inspection suggestions -\nnever automated machinery control instructions and never safety guarantees;\na *No Failure* response does not imply safe operation.\n\n**Endpoints.** `GET /api/health` (readiness), `GET /api/data/summary`\n(Stage 1 dataset statistics), `GET /api/model/metrics` (stored Stage 2\nevaluation evidence), `POST /api/predict` (single prediction, persisted),\n`GET /api/predictions` (history) and `GET /api/predictions/export` (CSV).\nThe illustrative request values shown in examples are labelled as such and\nare not real machine measurements.\n",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/health": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Application, model and database readiness",
+        "description": "Reports the honest operating state of the backend. `status` is `ok` only when BOTH the checksum-verified model is loaded and the SQLite database is ready; `degraded` means the model is available but persistence is not; `unavailable` means predictions cannot be served. No internal paths or error traces are included.",
+        "operationId": "get_health_api_health_get",
+        "responses": {
+          "200": {
+            "description": "Health document (always 200; the body carries the real state).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/data/summary": {
+      "get": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Dataset summary from the Stage 1 artifact",
+        "description": "Returns the actual statistics stored in artifacts/data_summary.json by the Stage 1 EDA build. Full-dataset integrity statistics (10,000 rows) and training-only exploratory statistics (8,000-row locked training partition) are returned with explicit scope labels. If the artifact is missing or structurally invalid the API answers 503 and fabricates NO fallback statistics.",
+        "operationId": "get_data_summary_api_data_summary_get",
+        "responses": {
+          "200": {
+            "description": "Dataset summary (stored Stage 1 statistics).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataSummaryResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Summary artifact missing or malformed.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "analytics_artifact_unavailable",
+                    "message": "Dataset summary artifact is missing. Run the Stage 1 EDA build (`python -m ml.eda build`) to generate data_summary.json; no fallback statistics are fabricated."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/model/metrics": {
+      "get": {
+        "tags": [
+          "model"
+        ],
+        "summary": "Model evaluation metrics from the Stage 2 artifacts",
+        "description": "Returns the recorded Stage 2 evaluation evidence for the active model: baseline 5-fold CV, pooled training OOF results, tuned GridSearchCV comparison, the locked selection record, the single final held-out test evaluation (metrics, confusion matrix, classification report) and the global permutation feature importance. Everything is served from stored artifacts and is NOT recalculated at request time. CV, OOF and held-out results are returned under separate, explicitly-labelled sections. Fails with 503 when artifacts are missing/malformed or when they describe a different model version than the active one.",
+        "operationId": "get_model_metrics_api_model_metrics_get",
+        "responses": {
+          "200": {
+            "description": "Stored evaluation evidence for the active model.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricsResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Metrics artifacts missing/malformed or version mismatch.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "metrics_model_version_mismatch",
+                    "message": "Stored metrics describe model version v0.0.0-other, but the active model is v1.0.0-20261127-decision_tree-2adf8c63. Refusing to present metrics of a different model as active performance."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/predict": {
+      "post": {
+        "tags": [
+          "predictions"
+        ],
+        "summary": "Predict machine failure for one measurement set",
+        "description": "Runs the frozen Stage 2 Decision Tree pipeline on exactly six machine features (machine_type, air_temperature [K], process_temperature [K], rotational_speed [rpm], torque [Nm], tool_wear [min]). The predicted class comes from the pipeline's predict(); the score is the model-estimated, UNCALIBRATED failure probability on the synthetic AI4I 2020 benchmark (not a guaranteed real-world probability); the risk band is a heuristic display bucket (Low < 0.30, Moderate < 0.70, High >= 0.70) and is never used to derive the class. Inputs outside the training feature ranges are accepted with explicit reliability warnings - they are never clipped or modified. HTTP 201 is returned only after the prediction record has been persisted to SQLite.",
+        "operationId": "post_predict_api_predict_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PredictionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Prediction computed AND persisted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request (missing/unexpected fields, invalid category, wrong types, boolean or non-finite values, out-of-domain values). No prediction record is created.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "invalid_category": {
+                    "summary": "Unknown machine type",
+                    "value": {
+                      "error": {
+                        "code": "validation_error",
+                        "message": "Request validation failed: machine_type: Input should be 'L', 'M' or 'H'",
+                        "fields": [
+                          "machine_type"
+                        ]
+                      }
+                    }
+                  },
+                  "unexpected_field": {
+                    "summary": "Extra field beyond the six allowed",
+                    "value": {
+                      "error": {
+                        "code": "validation_error",
+                        "message": "Request validation failed: extra field not permitted",
+                        "fields": [
+                          "tool_wear_minutes"
+                        ]
+                      }
+                    }
+                  },
+                  "boolean_number": {
+                    "summary": "Boolean in a numeric field",
+                    "value": {
+                      "error": {
+                        "code": "validation_error",
+                        "message": "Request validation failed: torque: Input should be a valid number",
+                        "fields": [
+                          "torque"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Model unavailable (missing/corrupt/incompatible artifact) or persistence failure. No fabricated prediction, no history entry on failure.",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "model_unavailable": {
+                    "value": {
+                      "error": {
+                        "code": "model_unavailable",
+                        "message": "Prediction service is unavailable: no checksum-verified model is loaded."
+                      }
+                    }
+                  },
+                  "persistence_error": {
+                    "value": {
+                      "error": {
+                        "code": "persistence_error",
+                        "message": "The prediction was computed but could not be recorded. No successful prediction is returned and no history entry was created."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/predictions": {
+      "get": {
+        "tags": [
+          "predictions"
+        ],
+        "summary": "Prediction history (paginated, filterable)",
+        "description": "Returns stored prediction records newest first (created_at DESC, id DESC (newest first, id tie-breaker)). Query parameters: limit (1-100, default 20), offset (>= 0), optional machine_failure (0 or 1). The total refers to the whole filtered set, not just this page. An empty history is a normal 200 response with items: [] and total: 0.",
+        "operationId": "get_predictions_api_predictions_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Page size (1-100).",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Page size (1-100)."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Number of records to skip.",
+              "default": 0,
+              "title": "Offset"
+            },
+            "description": "Number of records to skip."
+          },
+          {
+            "name": "machine_failure",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional filter on the predicted class (0 or 1).",
+              "title": "Machine Failure"
+            },
+            "description": "Optional filter on the predicted class (0 or 1)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page of stored predictions (possibly empty).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictionHistoryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid pagination or filter parameters."
+          },
+          "503": {
+            "description": "Database unavailable."
+          }
+        }
+      }
+    },
+    "/api/predictions/export": {
+      "get": {
+        "tags": [
+          "predictions"
+        ],
+        "summary": "Export prediction history as CSV",
+        "description": "Streams the stored prediction records matching the same optional machine_failure filter as a CSV attachment (RFC 4180, UTF-8, header row). Exported rows contain actual stored data only - no secrets, internal filesystem paths or unsupported fields. Text cells are sanitized against spreadsheet formula injection (leading =, +, -, @, TAB or CR characters are prefixed with an apostrophe).",
+        "operationId": "export_predictions_api_predictions_export_get",
+        "parameters": [
+          {
+            "name": "machine_failure",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional filter on the predicted class (0 or 1).",
+              "title": "Machine Failure"
+            },
+            "description": "Optional filter on the predicted class (0 or 1)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV file (text/csv; charset=utf-8) with a Content-Disposition attachment name.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "id,created_at,machine_type,air_temperature,process_temperature,rotational_speed,torque,tool_wear,machine_failure,failure_score,risk_band,model_version,recommendation,warnings\r\n1,2026-11-27T10:15:30.123456+00:00,L,298.1,308.6,1551.0,42.8,0.0,0,0.0004,Low,v1.0.0-20261127-decision_tree-2adf8c63,\"Model does not flag a failure condition...\",\"[]\"\r\n"
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "DataSummaryResponse": {
+        "properties": {
+          "source": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Source",
+            "description": "Dataset identity: name, UCI source URL, DOI, license, SHA-256 and summary generation info."
+          },
+          "rows": {
+            "type": "integer",
+            "title": "Rows",
+            "description": "Rows in the official dataset (full-dataset integrity scope)."
+          },
+          "columns": {
+            "type": "integer",
+            "title": "Columns",
+            "description": "Columns in the official dataset."
+          },
+          "column_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Column Names",
+            "description": "Official CSV column names, in file order."
+          },
+          "class_counts": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Class Counts",
+            "description": "Failure-class and machine-type counts, each with its scope: full-dataset integrity counts vs training-only exploratory counts (test partition contributes class counts for the record only)."
+          },
+          "missing": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Missing",
+            "description": "Missing-value totals (full-dataset scope)."
+          },
+          "duplicates": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Duplicates",
+            "description": "Duplicate-row totals (full-dataset scope)."
+          },
+          "split": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Split",
+            "description": "Locked stratified split identity: rows, seed, overlap check, indices digest."
+          },
+          "training_partition": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Training Partition",
+            "description": "Training-only exploratory statistics exactly as recorded in Stage 1."
+          },
+          "charts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Charts",
+            "description": "PNG file names of the generated EDA charts."
+          },
+          "charts_note": {
+            "type": "string",
+            "title": "Charts Note",
+            "description": "Clarifies that chart names are file names only."
+          },
+          "scope_notes": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Scope Notes",
+            "description": "Explicit scope definitions for full-dataset vs training-only statistics."
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "rows",
+          "columns",
+          "column_names",
+          "class_counts",
+          "missing",
+          "duplicates",
+          "split",
+          "training_partition",
+          "charts",
+          "charts_note",
+          "scope_notes"
+        ],
+        "title": "DataSummaryResponse",
+        "description": "GET /api/data/summary - real Stage 1 statistics, no fallbacks."
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HealthResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "degraded",
+              "unavailable"
+            ],
+            "title": "Status",
+            "description": "ok = model and database ready; degraded = model ready but database unavailable; unavailable = model not loaded."
+          },
+          "model_loaded": {
+            "type": "boolean",
+            "title": "Model Loaded",
+            "description": "True when the checksum-verified model is loaded."
+          },
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version",
+            "description": "Active model version, or null when no model is loaded."
+          },
+          "database": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "unavailable"
+            ],
+            "title": "Database",
+            "description": "SQLite database readiness."
+          },
+          "app": {
+            "type": "string",
+            "title": "App",
+            "description": "Application name."
+          },
+          "api_version": {
+            "type": "string",
+            "title": "Api Version",
+            "description": "API contract version implemented by this backend."
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "model_loaded",
+          "model_version",
+          "database",
+          "app",
+          "api_version"
+        ],
+        "title": "HealthResponse",
+        "description": "GET /api/health - honest ready/degraded/unavailable states."
+      },
+      "MetricsResponse": {
+        "properties": {
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version",
+            "description": "Model version the metrics describe."
+          },
+          "generated_from": {
+            "type": "string",
+            "title": "Generated From",
+            "description": "States that metrics come from stored artifacts and are not recalculated."
+          },
+          "scope_labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Scope Labels",
+            "description": "Definitions of the CV / OOF / held-out evidence scopes."
+          },
+          "protocol": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Protocol",
+            "description": "Cross-validation protocol and search protocol as recorded in Stage 2."
+          },
+          "baseline_cv": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Baseline Cv",
+            "description": "Per-model baseline 5-fold CV scores (mean/std and per-fold values)."
+          },
+          "oof": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Oof",
+            "description": "Per-model pooled out-of-fold metrics and confusion matrices (training rows)."
+          },
+          "tuned_cv": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Tuned Cv",
+            "description": "Per-model tuned-model CV results at best grid point, from GridSearchCV."
+          },
+          "selected_model": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Selected Model",
+            "description": "Locked selection record: rule, winner, runner-up, timestamps, test-access flag."
+          },
+          "heldout": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Heldout",
+            "description": "Final held-out test evaluation (exactly once, after locking): metrics, confusion matrix and classification report."
+          },
+          "feature_importance": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Feature Importance",
+            "description": "Global permutation importance on the selected model with its interpretation note."
+          },
+          "scientific_limitations_note": {
+            "type": "string",
+            "title": "Scientific Limitations Note",
+            "description": "Standing limitation note attached to every metrics response."
+          }
+        },
+        "type": "object",
+        "required": [
+          "model_version",
+          "generated_from",
+          "scope_labels",
+          "protocol",
+          "baseline_cv",
+          "oof",
+          "tuned_cv",
+          "selected_model",
+          "heldout",
+          "feature_importance",
+          "scientific_limitations_note"
+        ],
+        "title": "MetricsResponse",
+        "description": "GET /api/model/metrics - stored Stage 2 evaluation evidence."
+      },
+      "PredictionHistoryItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "Prediction record id (primary key)."
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At",
+            "description": "UTC timestamp, ISO 8601 with +00:00 offset."
+          },
+          "machine_type": {
+            "type": "string",
+            "enum": [
+              "L",
+              "M",
+              "H"
+            ],
+            "title": "Machine Type"
+          },
+          "air_temperature": {
+            "type": "number",
+            "title": "Air Temperature"
+          },
+          "process_temperature": {
+            "type": "number",
+            "title": "Process Temperature"
+          },
+          "rotational_speed": {
+            "type": "number",
+            "title": "Rotational Speed"
+          },
+          "torque": {
+            "type": "number",
+            "title": "Torque"
+          },
+          "tool_wear": {
+            "type": "number",
+            "title": "Tool Wear"
+          },
+          "machine_failure": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ],
+            "title": "Machine Failure"
+          },
+          "failure_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Score",
+            "description": "Stored estimated failure score (0-1)."
+          },
+          "risk_band": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "Low",
+                  "Moderate",
+                  "High"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Band"
+          },
+          "model_version": {
+            "type": "string",
+            "title": "Model Version"
+          },
+          "recommendation": {
+            "type": "string",
+            "title": "Recommendation"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "created_at",
+          "machine_type",
+          "air_temperature",
+          "process_temperature",
+          "rotational_speed",
+          "torque",
+          "tool_wear",
+          "machine_failure",
+          "failure_score",
+          "risk_band",
+          "model_version",
+          "recommendation",
+          "warnings"
+        ],
+        "title": "PredictionHistoryItem",
+        "description": "One stored prediction record (GET /api/predictions item)."
+      },
+      "PredictionHistoryResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PredictionHistoryItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Total stored records matching the filter (not just this page)."
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "description": "Applied page size."
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Offset",
+            "description": "Applied offset."
+          },
+          "ordering": {
+            "type": "string",
+            "title": "Ordering",
+            "description": "Deterministic ordering: created_at DESC, id DESC (newest first, id tie-breaker)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset",
+          "ordering"
+        ],
+        "title": "PredictionHistoryResponse",
+        "description": "GET /api/predictions - one page plus the total for the same filter."
+      },
+      "PredictionRequest": {
+        "properties": {
+          "machine_type": {
+            "type": "string",
+            "enum": [
+              "L",
+              "M",
+              "H"
+            ],
+            "title": "Machine Type",
+            "description": "Machine quality type: L (low), M (medium) or H (high)."
+          },
+          "air_temperature": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Air Temperature",
+            "description": "Air temperature in kelvin [K]. Must be > 0."
+          },
+          "process_temperature": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Process Temperature",
+            "description": "Process temperature in kelvin [K]. Must be > 0."
+          },
+          "rotational_speed": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Rotational Speed",
+            "description": "Rotational speed in revolutions per minute [rpm]. Must be > 0."
+          },
+          "torque": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Torque",
+            "description": "Torque in newton meters [Nm]. Must be >= 0."
+          },
+          "tool_wear": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Tool Wear",
+            "description": "Tool wear in minutes [min]. Must be >= 0."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "machine_type",
+          "air_temperature",
+          "process_temperature",
+          "rotational_speed",
+          "torque",
+          "tool_wear"
+        ],
+        "title": "PredictionRequest",
+        "description": "POST /api/predict body - exactly the approved six machine features.",
+        "examples": [
+          {
+            "air_temperature": 298.1,
+            "machine_type": "L",
+            "process_temperature": 308.6,
+            "rotational_speed": 1551,
+            "tool_wear": 0,
+            "torque": 42.8
+          }
+        ]
+      },
+      "PredictionResponse": {
+        "properties": {
+          "prediction_id": {
+            "type": "integer",
+            "title": "Prediction Id",
+            "description": "Database id of the persisted prediction record."
+          },
+          "machine_failure": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ],
+            "title": "Machine Failure",
+            "description": "Predicted class from the trained pipeline's predict(): 1 = failure, 0 = no failure."
+          },
+          "prediction_label": {
+            "type": "string",
+            "enum": [
+              "Failure",
+              "No Failure"
+            ],
+            "title": "Prediction Label",
+            "description": "Human-readable predicted class label (same evidence as machine_failure)."
+          },
+          "failure_score": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Failure Score",
+            "description": "Estimated failure score (uncalibrated model-estimated probability on the synthetic AI4I 2020 benchmark)."
+          },
+          "risk_band": {
+            "type": "string",
+            "enum": [
+              "Low",
+              "Moderate",
+              "High"
+            ],
+            "title": "Risk Band",
+            "description": "Heuristic display band on the score: Low < 0.30, Moderate 0.30-<0.70, High >= 0.70. Never used to derive the class."
+          },
+          "model_version": {
+            "type": "string",
+            "title": "Model Version",
+            "description": "Active model version string."
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At",
+            "description": "UTC timestamp of the prediction, ISO 8601 with +00:00 offset."
+          },
+          "recommendation": {
+            "type": "string",
+            "title": "Recommendation",
+            "description": "Conservative inspection recommendation (decision support only; not a diagnosis, control instruction or safety guarantee)."
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings",
+            "description": "Reliability warnings, e.g. inputs outside the training feature ranges. Empty list when all inputs are inside the training ranges."
+          },
+          "score_terminology": {
+            "type": "string",
+            "title": "Score Terminology",
+            "description": "Fixed honest-terminology note explaining what the score is and is not."
+          }
+        },
+        "type": "object",
+        "required": [
+          "prediction_id",
+          "machine_failure",
+          "prediction_label",
+          "failure_score",
+          "risk_band",
+          "model_version",
+          "created_at",
+          "recommendation",
+          "warnings",
+          "score_terminology"
+        ],
+        "title": "PredictionResponse",
+        "description": "201 response for POST /api/predict (docs/04 contract + additive labels)."
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

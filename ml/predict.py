@@ -65,13 +65,20 @@ class PredictionError(ValueError):
 # ---------------------------------------------------------------------------
 # Trusted artifact loading
 # ---------------------------------------------------------------------------
-def load_model(pointer_path: Path = POINTER_PATH):
-    """Load (pipeline, metadata) from the repository's own pointer file.
+def load_model(pointer_path: Path = POINTER_PATH, base_dir: Path | None = None):
+    """Load (pipeline, metadata, pointer) from the repository's pointer file.
 
     Integrity chain: pointer checksum -> best_model.joblib bytes -> metadata
     versioned-artifact checksum. Any mismatch aborts before joblib.load.
+
+    base_dir: root used to resolve the pointer's recorded artifact paths.
+    Defaults to the repository root (the Stage 2 layout). Path entries that
+    are already absolute are used as-is, so alternative model directories
+    (Stage 3 MODEL_DIR / test fixtures) can supply their own absolute paths.
     """
     from ml.data import compute_sha256
+
+    resolve_root = Path(base_dir) if base_dir is not None else REPO_ROOT
 
     if not pointer_path.exists():
         raise FileNotFoundError(
@@ -79,14 +86,14 @@ def load_model(pointer_path: Path = POINTER_PATH):
         )
     pointer = json.loads(pointer_path.read_text())
 
-    best_path = REPO_ROOT / pointer["best_model_path"]
+    best_path = resolve_root / pointer["best_model_path"]
     if compute_sha256(best_path) != pointer["best_model_sha256"]:
         raise RuntimeError(
             "best_model.joblib checksum mismatch - refusing to load a tampered artifact."
         )
-    meta_path = REPO_ROOT / pointer["metadata_path"]
+    meta_path = resolve_root / pointer["metadata_path"]
     metadata = json.loads(meta_path.read_text())
-    versioned_path = REPO_ROOT / pointer["versioned_artifact"]
+    versioned_path = resolve_root / pointer["versioned_artifact"]
     if compute_sha256(versioned_path) != pointer["versioned_artifact_sha256"]:
         raise RuntimeError("Versioned artifact checksum mismatch.")
     if metadata["model_version"] != pointer["model_version"]:
