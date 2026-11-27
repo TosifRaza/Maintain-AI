@@ -1,0 +1,167 @@
+{
+  "artifact": "dataset_manifest",
+  "generated_at_utc": "2026-11-27T07:53:45+00:00",
+  "dataset": {
+    "name": "AI4I 2020 Predictive Maintenance Dataset",
+    "source_url": "https://archive.ics.uci.edu/dataset/601/ai4i",
+    "download_url": "https://archive.ics.uci.edu/static/public/601/ai4i+2020+predictive+maintenance+dataset.zip",
+    "doi": "https://doi.org/10.24432/C5HS5C",
+    "license": "CC BY 4.0",
+    "attribution": "AI4I 2020 Predictive Maintenance Dataset (2020), UCI Machine Learning Repository; donated by Stephan Matzka.",
+    "file": "data/raw/ai4i2020.csv",
+    "sha256": "dc6630cd9b1f0f853922fad78a1b6436570d3f1ec863f1dd5c4340ac56bc8a8e",
+    "expected_sha256": "dc6630cd9b1f0f853922fad78a1b6436570d3f1ec863f1dd5c4340ac56bc8a8e",
+    "sha256_matches_official": true
+  },
+  "file_encoding": {
+    "size_bytes": 522048,
+    "has_utf8_bom": true,
+    "crlf_line_count": 10001,
+    "lone_lf_count": 0,
+    "read_encoding": "utf-8-sig"
+  },
+  "validation": {
+    "shape": {
+      "rows": 10000,
+      "columns": 14
+    },
+    "columns": [
+      "UDI",
+      "Product ID",
+      "Type",
+      "Air temperature [K]",
+      "Process temperature [K]",
+      "Rotational speed [rpm]",
+      "Torque [Nm]",
+      "Tool wear [min]",
+      "Machine failure",
+      "TWF",
+      "HDF",
+      "PWF",
+      "OSF",
+      "RNF"
+    ],
+    "dtypes": {
+      "UDI": "int64",
+      "Product ID": "object",
+      "Type": "object",
+      "Air temperature [K]": "float64",
+      "Process temperature [K]": "float64",
+      "Rotational speed [rpm]": "int64",
+      "Torque [Nm]": "float64",
+      "Tool wear [min]": "int64",
+      "Machine failure": "int64",
+      "TWF": "int64",
+      "HDF": "int64",
+      "PWF": "int64",
+      "OSF": "int64",
+      "RNF": "int64"
+    },
+    "missing_values_per_column": {
+      "UDI": 0,
+      "Product ID": 0,
+      "Type": 0,
+      "Air temperature [K]": 0,
+      "Process temperature [K]": 0,
+      "Rotational speed [rpm]": 0,
+      "Torque [Nm]": 0,
+      "Tool wear [min]": 0,
+      "Machine failure": 0,
+      "TWF": 0,
+      "HDF": 0,
+      "PWF": 0,
+      "OSF": 0,
+      "RNF": 0
+    },
+    "missing_values_total": 0,
+    "exact_duplicate_rows": 0,
+    "duplicate_feature_vector_rows": 0,
+    "distinct_duplicated_feature_vectors": 0,
+    "label_anomalies": {
+      "flag_set_but_no_failure": 18,
+      "flag_set_but_no_failure_by_flag": {
+        "TWF": 0,
+        "HDF": 0,
+        "PWF": 0,
+        "OSF": 0,
+        "RNF": 18
+      },
+      "failure_but_no_flag_set": 9,
+      "total_anomalous_rows": 27,
+      "note": "Known traits of the official benchmark: RNF (random failure) rows where Machine failure stays 0, and rows where the machine failed without any single mode flag. Records are preserved as-is; the five flags are excluded from features, so these rows cannot leak."
+    },
+    "target_counts": {
+      "0": 9661,
+      "1": 339
+    },
+    "target_failure_rate": 0.0339,
+    "machine_type_counts": {
+      "L": 6000,
+      "M": 2997,
+      "H": 1003
+    },
+    "numeric_ranges": {
+      "UDI": {
+        "min": 1.0,
+        "max": 10000.0,
+        "dtype": "int64"
+      },
+      "Air temperature [K]": {
+        "min": 295.3,
+        "max": 304.5,
+        "dtype": "float64"
+      },
+      "Process temperature [K]": {
+        "min": 305.7,
+        "max": 313.8,
+        "dtype": "float64"
+      },
+      "Rotational speed [rpm]": {
+        "min": 1168.0,
+        "max": 2886.0,
+        "dtype": "int64"
+      },
+      "Torque [Nm]": {
+        "min": 3.8,
+        "max": 76.6,
+        "dtype": "float64"
+      },
+      "Tool wear [min]": {
+        "min": 0.0,
+        "max": 253.0,
+        "dtype": "int64"
+      },
+      "Machine failure": {
+        "min": 0.0,
+        "max": 1.0,
+        "dtype": "int64"
+      },
+      "TWF": {
+        "min": 0.0,
+        "max": 1.0,
+        "dtype": "int64"
+      },
+      "HDF": {
+        "min": 0.0,
+        "max": 1.0,
+        "dtype": "int64"
+      },
+      "PWF": {
+        "min": 0.0,
+        "max": 1.0,
+        "dtype": "int64"
+      },
+      "OSF": {
+        "min": 0.0,
+        "max": 1.0,
+        "dtype": "int64"
+      },
+      "RNF": {
+        "min": 0.0,
+        "max": 1.0,
+        "dtype": "int64"
+      }
+    },
+    "udi_is_sequential_1_to_n": true
+  }
+}
