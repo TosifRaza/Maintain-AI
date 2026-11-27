@@ -1,6 +1,6 @@
 {
   "artifact": "data_summary",
-  "generated_at_utc": "2026-11-27T07:58:47+00:00",
+  "generated_at_utc": "2026-11-27T08:09:41+00:00",
   "generator": "python -m ml.eda build",
   "dataset": {
     "name": "AI4I 2020 Predictive Maintenance Dataset",
@@ -147,6 +147,10 @@
       "0": 1932,
       "1": 68
     },
+    "train_failure_rate": 0.033875,
+    "test_failure_rate": 0.034,
+    "overlap_rows": 0,
+    "covers_all_rows": true,
     "indices_digest_sha256": "719abfb0c5cd455343bb0e7cf76ffa88f4332ee03c061f45c143c1063a7dd522"
   },
   "training_partition": {

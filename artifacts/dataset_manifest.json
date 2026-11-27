@@ -1,6 +1,6 @@
 {
   "artifact": "dataset_manifest",
-  "generated_at_utc": "2026-11-27T07:53:45+00:00",
+  "generated_at_utc": "2026-11-27T08:09:33+00:00",
   "dataset": {
     "name": "AI4I 2020 Predictive Maintenance Dataset",
     "source_url": "https://archive.ics.uci.edu/dataset/601/ai4i",

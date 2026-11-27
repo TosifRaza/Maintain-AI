@@ -23,12 +23,13 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-import matplotlib
-
-matplotlib.use("Agg")  # headless-safe for scripts and notebook execution
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+
+# Backend note: no backend is forced here on purpose. In headless CLI runs
+# matplotlib automatically selects Agg; inside Jupyter the inline backend
+# stays active so charts render in the notebook as well as being saved.
 
 from ml.data import (
     REPO_ROOT,
@@ -301,6 +302,10 @@ def build_summary(
             "test_rows": split["test_rows"],
             "train_class_counts": split["train_class_counts"],
             "test_class_counts": split["test_class_counts"],
+            "train_failure_rate": split["train_failure_rate"],
+            "test_failure_rate": split["test_failure_rate"],
+            "overlap_rows": split["overlap_rows"],
+            "covers_all_rows": split["covers_all_rows"],
             "indices_digest_sha256": split["indices_digest_sha256"],
         },
         "training_partition": {
