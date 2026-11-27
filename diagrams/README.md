@@ -1,0 +1,2 @@
+# Diagrams
+01 architecture, 02 ML training, 03 activity, 04 runtime data flow, 05 ERD, 06 use cases: PNG and SVG exports plus editable Graphviz DOT. 07 sequence: Mermaid source. Render in Mermaid-compatible Markdown or a Mermaid editor. All reflect proposed single-user MVP without login or real hardware. Graphviz use-case diagram uses conceptual actors, not strict UML stick figures. Earlier illustration is superseded by these diagrams.

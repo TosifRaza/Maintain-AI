@@ -1,0 +1,25 @@
+sequenceDiagram
+    actor U as User
+    participant F as React UI
+    participant A as FastAPI
+    participant M as Saved pipeline
+    participant D as SQLite
+    U->>F: Enter six inputs and assess
+    F->>A: POST /api/predict
+    alt Invalid input
+        A-->>F: 422 validation errors
+    else Model unavailable
+        A-->>F: 503 unavailable
+    else Valid and ready
+        A->>M: predict + predict_proba
+        M-->>A: class and estimated score
+        A->>D: Insert result and version
+        alt DB write succeeds
+            D-->>A: prediction_id
+            A-->>F: 201 result
+        else DB write fails
+            D-->>A: error
+            A-->>F: 503 persistence failure
+        end
+    end
+    F-->>U: Display result or error

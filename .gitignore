@@ -1,0 +1,34 @@
+# MAINTAIN AI — Git ignore rules
+# Reference: docs/04_System_Design.md directory plan; AGENTS.md rule "Never commit secrets or private history".
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.coverage
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Node.js (Stage 4 frontend)
+node_modules/
+frontend/dist/
+
+# Environment / secrets (never commit)
+.env
+
+# Official dataset: NOT version-controlled. It is hash-verified and obtained
+# per data/README.md (official UCI source only). Provenance lives in
+# artifacts/dataset_manifest.json (committed).
+data/raw/*.csv
+
+# SQLite runtime databases (Stage 3)
+*.db
+*.sqlite3
+
+# OS artifacts
+.DS_Store
+Thumbs.db
