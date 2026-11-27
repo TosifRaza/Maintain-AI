@@ -1,0 +1,221 @@
+MAINTAIN AI Stage 3 backend smoke test
+date (UTC): 2026-11-27T10:25:04.081220+00:00
+server: uvicorn backend.app.main:create_app --factory --host 127.0.0.1 --port 8000
+database: data/runtime/smoke_test.db (temporary smoke-test runtime database, git-ignored)
+
+INFO:     Started server process [6324]
+INFO:     Waiting for application startup.
+2026-11-27 10:25:07,534 INFO maintain_ai.model: Active model loaded: v1.0.0-20261127-decision_tree-2adf8c63 (Decision Tree), checksum-verified at startup.
+2026-11-27 10:25:07,535 INFO maintain_ai.app: Registered model version v1.0.0-20261127-decision_tree-2adf8c63.
+2026-11-27 10:25:07,536 INFO maintain_ai.app: model_versions rows: 1.
+2026-11-27 10:25:07,536 INFO maintain_ai.app: Startup complete: model=v1.0.0-20261127-decision_tree-2adf8c63, database=ready.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:33740 - "GET /api/health HTTP/1.1" 200 OK
+==================================================================
+1. GET /api/health
+==================================================================
+$ curl -s http://127.0.0.1:8000/api/health
+INFO:     127.0.0.1:33750 - "GET /api/health HTTP/1.1" 200 OK
+{"status":"ok","model_loaded":true,"model_version":"v1.0.0-20261127-decision_tree-2adf8c63","model_error":null,"database":"ready","app":"MAINTAIN AI Predictive Maintenance API","api_version":"1.0.0"}
+=== 2. POST /api/predict (illustrative in-range record) ===
+$ curl -s -X POST http://127.0.0.1:8000/api/predict -H 'Content-Type: application/json' -d '{"machine_type":"L","air_temperature":298.1,"process_temperature":308.6,"rotational_speed":1551,"torque":42.8,"tool_wear":0}'
+INFO:     127.0.0.1:33756 - "POST /api/predict HTTP/1.1" 201 Created
+{"prediction_id":1,"machine_failure":0,"prediction_label":"No Failure","failure_score":0.000389,"risk_band":"Low","model_version":"v1.0.0-20261127-decision_tree-2adf8c63","created_at":"2026-11-27T10:25:07.668476+00:00","recommendation":"Model does not flag a failure condition. Recommended action: continue the routine inspection and monitoring schedule. This is not a safety guarantee; the model can miss failures and is trained on synthetic benchmark data.","warnings":[],"score_terminology":"estimated failure score = model-estimated probability on the synthetic AI4I 2020 benchmark (uncalibrated); not a guaranteed real-world failure probability"}
+=== 3. POST /api/predict (risky in-range record) ===
+$ curl -s -X POST http://127.0.0.1:8000/api/predict -H 'Content-Type: application/json' -d '{"machine_type":"L","air_temperature":299.4,"process_temperature":309.8,"rotational_speed":1380,"torque":62.5,"tool_wear":230}'
+INFO:     127.0.0.1:33766 - "POST /api/predict HTTP/1.1" 201 Created
+{"prediction_id":2,"machine_failure":1,"prediction_label":"Failure","failure_score":1.0,"risk_band":"High","model_version":"v1.0.0-20261127-decision_tree-2adf8c63","created_at":"2026-11-27T10:25:07.682057+00:00","recommendation":"Model flags a failure condition. Recommended action: schedule a manual inspection of the machine and verify sensor readings. This is a decision-support suggestion from a model trained on synthetic benchmark data - not a diagnosis and not an automated control instruction.","warnings":[],"score_terminology":"estimated failure score = model-estimated probability on the synthetic AI4I 2020 benchmark (uncalibrated); not a guaranteed real-world failure probability"}
+=== 4. POST /api/predict (out-of-range torque 95.0 -> warning) ===
+$ curl -s -X POST http://127.0.0.1:8000/api/predict -H 'Content-Type: application/json' -d '{"machine_type":"M","air_temperature":298.0,"process_temperature":308.0,"rotational_speed":1500,"torque":95.0,"tool_wear":80}'
+INFO:     127.0.0.1:33782 - "POST /api/predict HTTP/1.1" 201 Created
+{"prediction_id":3,"machine_failure":1,"prediction_label":"Failure","failure_score":1.0,"risk_band":"High","model_version":"v1.0.0-20261127-decision_tree-2adf8c63","created_at":"2026-11-27T10:25:07.695256+00:00","recommendation":"Model flags a failure condition. Recommended action: schedule a manual inspection of the machine and verify sensor readings. This is a decision-support suggestion from a model trained on synthetic benchmark data - not a diagnosis and not an automated control instruction.","warnings":["torque=95 is outside the training range [3.8, 76.6] - prediction reliability is not guaranteed for out-of-distribution inputs."],"score_terminology":"estimated failure score = model-estimated probability on the synthetic AI4I 2020 benchmark (uncalibrated); not a guaranteed real-world failure probability"}
+=== 5. POST /api/predict (invalid: unknown machine_type) ===
+$ curl -s -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:8000/api/predict -H 'Content-Type: application/json' -d '{"machine_type":"X","air_temperature":298,"process_temperature":308,"rotational_speed":1500,"torque":40,"tool_wear":10}'
+INFO:     127.0.0.1:33784 - "POST /api/predict HTTP/1.1" 422 Unprocessable Entity
+422
+
+$ curl -s -X POST http://127.0.0.1:8000/api/predict -H 'Content-Type: application/json' -d '{"machine_type":"X","air_temperature":298,"process_temperature":308,"rotational_speed":1500,"torque":40,"tool_wear":10}'
+INFO:     127.0.0.1:33794 - "POST /api/predict HTTP/1.1" 422 Unprocessable Entity
+{"error":{"code":"validation_error","message":"Request validation failed: body.machine_type: Input should be 'L', 'M' or 'H'","fields":["machine_type"]}}
+=== 6. POST /api/predict (invalid: boolean torque) ===
+$ curl -s -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:8000/api/predict -H 'Content-Type: application/json' -d '{"machine_type":"L","air_temperature":298,"process_temperature":308,"rotational_speed":1500,"torque":true,"tool_wear":10}'
+INFO:     127.0.0.1:33808 - "POST /api/predict HTTP/1.1" 422 Unprocessable Entity
+422
+
+$ curl -s -X POST http://127.0.0.1:8000/api/predict -H 'Content-Type: application/json' -d '{"machine_type":"L","air_temperature":298,"process_temperature":308,"rotational_speed":1500,"torque":true,"tool_wear":10}'
+INFO:     127.0.0.1:33822 - "POST /api/predict HTTP/1.1" 422 Unprocessable Entity
+{"error":{"code":"validation_error","message":"Request validation failed: body.torque: Input should be a valid number","fields":["torque"]}}
+=== 7. POST /api/predict (invalid: unexpected extra field) ===
+$ curl -s -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:8000/api/predict -H 'Content-Type: application/json' -d '{"machine_type":"L","air_temperature":298,"process_temperature":308,"rotational_speed":1500,"torque":40,"tool_wear":10,"notes":"extra"}'
+INFO:     127.0.0.1:33838 - "POST /api/predict HTTP/1.1" 422 Unprocessable Entity
+422
+
+$ curl -s -X POST http://127.0.0.1:8000/api/predict -H 'Content-Type: application/json' -d '{"machine_type":"L","air_temperature":298,"process_temperature":308,"rotational_speed":1500,"torque":40,"tool_wear":10,"notes":"extra"}'
+INFO:     127.0.0.1:33842 - "POST /api/predict HTTP/1.1" 422 Unprocessable Entity
+{"error":{"code":"validation_error","message":"Request validation failed: body.notes: Extra inputs are not permitted","fields":["notes"]}}
+=== 8. POST /api/predict (invalid: non-finite torque NaN literal) ===
+$ curl -s -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:8000/api/predict -H 'Content-Type: application/json' --data-raw '{"machine_type":"L","air_temperature":298,"process_temperature":308,"rotational_speed":1500,"torque":NaN,"tool_wear":10}'
+INFO:     127.0.0.1:33844 - "POST /api/predict HTTP/1.1" 422 Unprocessable Entity
+422
+
+$ curl -s -X POST http://127.0.0.1:8000/api/predict -H 'Content-Type: application/json' --data-raw '{"machine_type":"L","air_temperature":298,"process_temperature":308,"rotational_speed":1500,"torque":NaN,"tool_wear":10}'
+INFO:     127.0.0.1:33858 - "POST /api/predict HTTP/1.1" 422 Unprocessable Entity
+{"error":{"code":"validation_error","message":"Request validation failed: body.torque: Input should be a finite number","fields":["torque"]}}
+=== 9. GET /api/data/summary (stored Stage 1 artifact) ===
+$ curl -s http://127.0.0.1:8000/api/data/summary | /home/z/.venv/bin/python -c 'import json,sys; d=json.load(sys.stdin); print(json.dumps({"source_name": d["source"]["name"], "rows": d["rows"], "columns": d["columns"], "class_counts_keys": sorted(d["class_counts"].keys()), "machine_type_counts": d["class_counts"]["machine_type_counts_full_dataset"], "missing": d["missing"], "duplicates": d["duplicates"], "n_charts": len(d["charts"])}, indent=1))'
+INFO:     127.0.0.1:33868 - "GET /api/data/summary HTTP/1.1" 200 OK
+{
+ "source_name": "AI4I 2020 Predictive Maintenance Dataset",
+ "rows": 10000,
+ "columns": 14,
+ "class_counts_keys": [
+  "full_dataset",
+  "full_dataset_failure_rate",
+  "machine_type_counts_full_dataset",
+  "scope_note",
+  "test_partition_counts",
+  "test_partition_failure_rate",
+  "test_partition_note",
+  "training_partition",
+  "training_partition_failure_rate",
+  "training_partition_scope_note"
+ ],
+ "machine_type_counts": {
+  "L": 6000,
+  "M": 2997,
+  "H": 1003
+ },
+ "missing": {
+  "scope": "full_dataset",
+  "missing_values_total": 0
+ },
+ "duplicates": {
+  "scope": "full_dataset",
+  "exact_duplicate_rows": 0,
+  "duplicate_feature_vector_rows": 0
+ },
+ "n_charts": 20
+}
+
+=== 10. GET /api/model/metrics (stored Stage 2 artifacts) ===
+$ curl -s http://127.0.0.1:8000/api/model/metrics | /home/z/.venv/bin/python -c 'import json,sys; d=json.load(sys.stdin); print(json.dumps({"model_version": d["model_version"], "generated_from": d["generated_from"][:80], "baseline_models": sorted(d["baseline_cv"].keys()), "tuned_dt_best": d["tuned_cv"]["decision_tree"]["best_params"], "selected_winner": d["selected_model"]["winner"], "heldout_metrics": d["heldout"]["metrics"], "heldout_confusion": d["heldout"]["confusion_matrix"], "importance_features": sorted(d["feature_importance"]["features"].keys())}, indent=1))'
+INFO:     127.0.0.1:33884 - "GET /api/model/metrics HTTP/1.1" 200 OK
+{
+ "model_version": "v1.0.0-20261127-decision_tree-2adf8c63",
+ "generated_from": "Stored Stage 2 evaluation artifacts (artifacts/stage2/*.json); metrics are serve",
+ "baseline_models": [
+  "decision_tree",
+  "dummy_majority",
+  "logistic_regression",
+  "random_forest"
+ ],
+ "tuned_dt_best": {
+  "classifier__class_weight": null,
+  "classifier__max_depth": 10,
+  "classifier__min_samples_leaf": 10
+ },
+ "selected_winner": "decision_tree",
+ "heldout_metrics": {
+  "accuracy": 0.986,
+  "precision": 0.8333333333333334,
+  "recall": 0.7352941176470589,
+  "f1": 0.78125,
+  "average_precision": 0.7861169244313568,
+  "roc_auc": 0.9057133723054439
+ },
+ "heldout_confusion": [
+  [
+   1922,
+   10
+  ],
+  [
+   18,
+   50
+  ]
+ ],
+ "importance_features": [
+  "Air temperature [K]",
+  "Process temperature [K]",
+  "Rotational speed [rpm]",
+  "Tool wear [min]",
+  "Torque [Nm]",
+  "Type"
+ ]
+}
+
+=== 11. GET /api/predictions (default page) ===
+$ curl -s http://127.0.0.1:8000/api/predictions
+INFO:     127.0.0.1:33892 - "GET /api/predictions HTTP/1.1" 200 OK
+{"items":[{"id":3,"created_at":"2026-11-27T10:25:07.695256+00:00","machine_type":"M","air_temperature":298.0,"process_temperature":308.0,"rotational_speed":1500.0,"torque":95.0,"tool_wear":80.0,"machine_failure":1,"failure_score":1.0,"risk_band":"High","model_version":"v1.0.0-20261127-decision_tree-2adf8c63","recommendation":"Model flags a failure condition. Recommended action: schedule a manual inspection of the machine and verify sensor readings. This is a decision-support suggestion from a model trained on synthetic benchmark data - not a diagnosis and not an automated control instruction.","warnings":["torque=95 is outside the training range [3.8, 76.6] - prediction reliability is not guaranteed for out-of-distribution inputs."]},{"id":2,"created_at":"2026-11-27T10:25:07.682057+00:00","machine_type":"L","air_temperature":299.4,"process_temperature":309.8,"rotational_speed":1380.0,"torque":62.5,"tool_wear":230.0,"machine_failure":1,"failure_score":1.0,"risk_band":"High","model_version":"v1.0.0-20261127-decision_tree-2adf8c63","recommendation":"Model flags a failure condition. Recommended action: schedule a manual inspection of the machine and verify sensor readings. This is a decision-support suggestion from a model trained on synthetic benchmark data - not a diagnosis and not an automated control instruction.","warnings":[]},{"id":1,"created_at":"2026-11-27T10:25:07.668476+00:00","machine_type":"L","air_temperature":298.1,"process_temperature":308.6,"rotational_speed":1551.0,"torque":42.8,"tool_wear":0.0,"machine_failure":0,"failure_score":0.000389,"risk_band":"Low","model_version":"v1.0.0-20261127-decision_tree-2adf8c63","recommendation":"Model does not flag a failure condition. Recommended action: continue the routine inspection and monitoring schedule. This is not a safety guarantee; the model can miss failures and is trained on synthetic benchmark data.","warnings":[]}],"total":3,"limit":20,"offset":0,"ordering":"created_at DESC, id DESC (newest first, id tie-breaker)"}
+=== 12. GET /api/predictions?limit=2&machine_failure=1 (filter) ===
+$ curl -s 'http://127.0.0.1:8000/api/predictions?limit=2&machine_failure=1'
+INFO:     127.0.0.1:33904 - "GET /api/predictions?limit=2&machine_failure=1 HTTP/1.1" 200 OK
+{"items":[{"id":3,"created_at":"2026-11-27T10:25:07.695256+00:00","machine_type":"M","air_temperature":298.0,"process_temperature":308.0,"rotational_speed":1500.0,"torque":95.0,"tool_wear":80.0,"machine_failure":1,"failure_score":1.0,"risk_band":"High","model_version":"v1.0.0-20261127-decision_tree-2adf8c63","recommendation":"Model flags a failure condition. Recommended action: schedule a manual inspection of the machine and verify sensor readings. This is a decision-support suggestion from a model trained on synthetic benchmark data - not a diagnosis and not an automated control instruction.","warnings":["torque=95 is outside the training range [3.8, 76.6] - prediction reliability is not guaranteed for out-of-distribution inputs."]},{"id":2,"created_at":"2026-11-27T10:25:07.682057+00:00","machine_type":"L","air_temperature":299.4,"process_temperature":309.8,"rotational_speed":1380.0,"torque":62.5,"tool_wear":230.0,"machine_failure":1,"failure_score":1.0,"risk_band":"High","model_version":"v1.0.0-20261127-decision_tree-2adf8c63","recommendation":"Model flags a failure condition. Recommended action: schedule a manual inspection of the machine and verify sensor readings. This is a decision-support suggestion from a model trained on synthetic benchmark data - not a diagnosis and not an automated control instruction.","warnings":[]}],"total":2,"limit":2,"offset":0,"ordering":"created_at DESC, id DESC (newest first, id tie-breaker)"}
+=== 13. GET /api/predictions?limit=0 (invalid -> 422) ===
+$ curl -s -o /dev/null -w '%{http_code}\n' 'http://127.0.0.1:8000/api/predictions?limit=0'
+INFO:     127.0.0.1:33914 - "GET /api/predictions?limit=0 HTTP/1.1" 422 Unprocessable Entity
+422
+
+$ curl -s 'http://127.0.0.1:8000/api/predictions?limit=0'
+INFO:     127.0.0.1:33916 - "GET /api/predictions?limit=0 HTTP/1.1" 422 Unprocessable Entity
+{"error":{"code":"validation_error","message":"Request validation failed: query.limit: Input should be greater than or equal to 1","fields":["query.limit"]}}
+=== 14. GET /api/predictions/export (CSV with headers) ===
+$ curl -s -D - http://127.0.0.1:8000/api/predictions/export
+INFO:     127.0.0.1:33918 - "GET /api/predictions/export HTTP/1.1" 200 OK
+HTTP/1.1 200 OK
+date: Fri, 27 Nov 2026 10:25:07 GMT
+server: uvicorn
+content-disposition: attachment; filename="predictions_export_20261127_102507Z.csv"
+content-length: 1438
+content-type: text/csv; charset=utf-8
+
+id,created_at,machine_type,air_temperature,process_temperature,rotational_speed,torque,tool_wear,machine_failure,failure_score,risk_band,model_version,recommendation,warnings
+3,2026-11-27T10:25:07.695256+00:00,M,298.0,308.0,1500.0,95.0,80.0,1,1.0,High,v1.0.0-20261127-decision_tree-2adf8c63,Model flags a failure condition. Recommended action: schedule a manual inspection of the machine and verify sensor readings. This is a decision-support suggestion from a model trained on synthetic benchmark data - not a diagnosis and not an automated control instruction.,"[""torque=95 is outside the training range [3.8, 76.6] - prediction reliability is not guaranteed for out-of-distribution inputs.""]"
+2,2026-11-27T10:25:07.682057+00:00,L,299.4,309.8,1380.0,62.5,230.0,1,1.0,High,v1.0.0-20261127-decision_tree-2adf8c63,Model flags a failure condition. Recommended action: schedule a manual inspection of the machine and verify sensor readings. This is a decision-support suggestion from a model trained on synthetic benchmark data - not a diagnosis and not an automated control instruction.,[]
+1,2026-11-27T10:25:07.668476+00:00,L,298.1,308.6,1551.0,42.8,0.0,0,0.000389,Low,v1.0.0-20261127-decision_tree-2adf8c63,Model does not flag a failure condition. Recommended action: continue the routine inspection and monitoring schedule. This is not a safety guarantee; the model can miss failures and is trained on synthetic benchmark data.,[]
+
+=== 15. CORS: preflight from configured origin (http://localhost:5173) ===
+$ curl -s -D - -o /dev/null -X OPTIONS http://127.0.0.1:8000/api/predict -H 'Origin: http://localhost:5173' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type'
+INFO:     127.0.0.1:33924 - "OPTIONS /api/predict HTTP/1.1" 200 OK
+HTTP/1.1 200 OK
+date: Fri, 27 Nov 2026 10:25:07 GMT
+server: uvicorn
+vary: Origin
+access-control-allow-methods: GET, POST
+access-control-max-age: 600
+access-control-allow-headers: Accept, Accept-Language, Content-Language, Content-Type
+access-control-allow-origin: http://localhost:5173
+content-length: 2
+content-type: text/plain; charset=utf-8
+
+
+=== 16. CORS: request from DISALLOWED origin (http://evil.example) ===
+$ curl -s -D - -o /dev/null http://127.0.0.1:8000/api/health -H 'Origin: http://evil.example'
+INFO:     127.0.0.1:33940 - "GET /api/health HTTP/1.1" 200 OK
+HTTP/1.1 200 OK
+date: Fri, 27 Nov 2026 10:25:07 GMT
+server: uvicorn
+content-length: 199
+content-type: application/json
+
+
+=== 17. Unknown route (404 shape) ===
+$ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/api/nope
+INFO:     127.0.0.1:33954 - "GET /api/nope HTTP/1.1" 404 Not Found
+404
+
+=== 18. Swagger UI reachable ===
+$ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/docs
+INFO:     127.0.0.1:33958 - "GET /docs HTTP/1.1" 200 OK
+200
+
+$ curl -s http://127.0.0.1:8000/openapi.json | /home/z/.venv/bin/python -c 'import json,sys; d=json.load(sys.stdin); print("openapi:", d["openapiversion"] if "openapiversion" in d else d["openapi"], "| paths:", sorted(d["paths"].keys()))'
+INFO:     127.0.0.1:33974 - "GET /openapi.json HTTP/1.1" 200 OK
+openapi: 3.1.0 | paths: ['/api/data/summary', '/api/health', '/api/model/metrics', '/api/predict', '/api/predictions', '/api/predictions/export']
+
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [6324]
+=== server stopped ===

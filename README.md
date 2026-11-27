@@ -1,8 +1,8 @@
 # MAINTAIN AI | Implementation repository
 
-Version 1.2 — 27 November 2026 | MCA Section C
+Version 1.3 — 27 November 2026 | MCA Section C
 
-Status: Stage 1 (dataset validation, data engineering, EDA) and Stage 2 (ML core: baselines, five-fold CV, grid search, model selection lock, single held-out test evaluation, serialization, prediction module) implemented and verified. The planning baseline below is preserved unchanged. No backend, database or frontend code exists yet.
+Status: Stage 1 (dataset validation, data engineering, EDA), Stage 2 (ML core: baselines, five-fold CV, grid search, model selection lock, single held-out test evaluation, serialization, prediction module) and **Stage 3 (FastAPI backend + SQLite persistence) implemented and verified**. Frontend (Stage 4) not started. Corrections to the Stage 2 report are documented in `reports/stage2_errata_and_verification_notes.md`; the original report is preserved unchanged as a historical record.
 
 ## Planning baseline (unchanged — read in this order)
 
@@ -27,10 +27,11 @@ The new baseline supersedes earlier illustrative diagrams where they imply login
 | Python | 3.12.16 |
 | pandas / numpy / scikit-learn / joblib / matplotlib | 2.2.3 / 2.1.3 / 1.5.2 / 1.5.3 / 3.9.2 (pinned in requirements.txt) |
 | pytest / nbformat / nbclient / ipykernel | 9.0.2 / 5.10.4 / 0.10.4 / 7.2.0 (pinned) |
+| fastapi / uvicorn / pydantic / python-multipart / httpx (Stage 3) | 0.128.0 / 0.44.0 / 2.12.5 / 0.0.24 / 0.28.1 (pinned) |
 | Node.js / npm (needed from Stage 4) | 24.22.3 / 11.19.1 (nothing installed yet) |
 | Git | 2.47.3 |
 
-## Repository layout (after Stage 2)
+## Repository layout (after Stage 3)
 
 ```
 maintain-ai/
@@ -42,22 +43,32 @@ maintain-ai/
   ml/train.py       baselines (shared folds) -> GridSearchCV -> selection LOCK ->
                     refit winner -> versioned serialization; training rows only
   ml/evaluate.py    the SINGLE locked-model test evaluation + permutation importance
-  ml/predict.py     checksum-verified model loading, six-field input validation,
-                    risk bands (heuristic), CLI demo/predict
+  ml/predict.py     checksum-verified model loading (optional base_dir for MODEL_DIR
+                    overrides), six-field input validation, risk bands, CLI demo/predict
   ml/charts.py      Stage 2 charts 13-20 (scope-labelled, computed values only)
+  backend/app/      Stage 3 FastAPI backend:
+    main.py           application factory + lifespan (model load, DB init, version registration)
+    config.py         documented settings (env / .env; localhost default; no wildcard CORS)
+    errors.py         approved {error:{code,message,fields?}} envelope + handlers
+    routes/           health, data, model, predictions routers
+    schemas/          strict Pydantic request/response models
+    services/         model lifecycle, prediction, data summary, metrics, history/CSV
+    db/               per-connection FK pragma, transactions, repositories, schema init
+  backend/tests/    Stage 3 acceptance tests T05-T08 + T10, risk bands, contract drift
   notebooks/analysis.ipynb            executed EDA notebook (Stage 1, 0 errors)
   notebooks/model_development.ipynb   executed Stage 2 notebook (clean kernel, 0 errors)
   artifacts/        dataset_manifest.json, split_manifest.json, data_summary.json,
-                    charts/ (01-20), stage2/ (baseline/tuned/selection/test metrics,
-                    feature importance, comparison CSV, OOF predictions CSV)
+                    charts/ (01-20), stage2/ metrics, api/openapi.json export
   models/           best_model.joblib + best_model_pointer.json + immutable
                     vX.Y.Z-YYYYMMDD-<algorithm>-<run-id>/ version directories
-  scripts/          execute_notebook.py (clean-kernel execution),
-                    build_stage2_notebook.py (notebook builder)
-  reports/          stage reports and data-quality decisions
+  scripts/          execute_notebook.py, build_stage2_notebook.py,
+                    export_openapi.py, stage3_preflight.py, run_smoke_test.sh
+  reports/          stage reports, errata, API usage examples, smoke-test log
   tests/            T01 dataset integrity, T02 split/leakage, T03 baselines+CV,
                     T04 grids/selection/serialization/prediction (71 checks total)
+  contracts/        approved predict_request.schema.json + schema.sql (implemented verbatim)
   data/raw/         official ai4i2020.csv (NOT committed; SHA-256 verified)
+  data/runtime/     SQLite runtime databases (git-ignored, created on first start)
 ```
 
 ## Reproducible execution
@@ -84,13 +95,21 @@ python -m ml.evaluate run           # the SINGLE locked-model test evaluation +
                                     # permutation importance (refuses without the lock)
 python -m ml.predict demo           # prediction CLI demonstration (labelled examples)
 
-# 5. Acceptance tests (71 checks: T01 + T02 + T03 + T04)
-python -m pytest tests/ -v
+# 5. Acceptance tests (168 checks: T01-T04 regression + Stage 3 T05-T08, T10,
+#    risk bands and contract drift)
+python -m pytest -v
 
 # 6. Notebooks (clean-kernel re-execution any time)
 python scripts/execute_notebook.py notebooks/analysis.ipynb
 python scripts/execute_notebook.py notebooks/model_development.ipynb
 jupyter lab notebooks/model_development.ipynb   # interactive viewing
+
+# 7. Stage 3 backend
+python scripts/export_openapi.py                 # regenerate artifacts/api/openapi.json
+python -m uvicorn backend.app.main:create_app --factory --host 127.0.0.1 --port 8000
+#   then open http://127.0.0.1:8000/docs (Swagger UI); usage examples in
+#   reports/api_usage_examples.md; verbatim smoke-test session in
+#   reports/stage3_smoke_test_log.txt; re-run via bash scripts/run_smoke_test.sh
 ```
 
 Everything is deterministic: the split seed is 42, the dataset checksum is asserted at load, `make_stratified_split` re-run twice produces identical indices (verified by tests), all five CV folds are shared across all models and the grid search, and the model selection rule is a pure function of the tuned CV results (verified by tests). Relative paths only; no machine-specific configuration is required.
@@ -114,6 +133,16 @@ Everything is deterministic: the split seed is 42, the dataset checksum is asser
 - Serialized as `v1.0.0-20261127-decision_tree-2adf8c63` (insert-only; checksum in `models/best_model_pointer.json`; byte-identical `models/best_model.joblib` for Stage 3).
 - Prediction module: checksum-verified loading, six-field contract validation with typed error codes, out-of-range warnings, heuristic risk bands; class always from `predict()`, never from the band.
 
+## Stage 3 key facts (from actual runs)
+
+- Backend: FastAPI 0.128.0 application factory with lifespan management; the approved Decision Tree pipeline `v1.0.0-20261127-decision_tree-2adf8c63` is loaded ONCE at startup through the trusted pointer/checksum chain (via `ml.predict.load_model`) — never retrained, never switched to another version; missing/corrupt/incompatible artifacts put the API into an honest `unavailable` state (predict 503) instead of failing the process.
+- Endpoints (docs/04 contract, verbatim): GET /api/health, GET /api/data/summary, GET /api/model/metrics, POST /api/predict (201 only after persistence; 422 envelope; 503 model/persistence), GET /api/predictions (limit 1-100 default 20, offset >= 0, machine_failure filter, newest first with id tie-breaker), GET /api/predictions/export (RFC 4180 CSV, attachment filename, formula-injection-sanitized). Batch endpoint deferred per authorization.
+- Strict request validation: exactly six fields (`extra=forbid`), L/M/H enum, `strict=True` numbers (booleans and numeric strings rejected), `allow_inf_nan=False`, contract bounds; out-of-training-range values are accepted with explicit reliability warnings and are never clipped.
+- SQLite: `contracts/schema.sql` executed verbatim and idempotently; `PRAGMA foreign_keys=ON` on every connection; parameterized SQL; explicit `BEGIN IMMEDIATE` transactions; insert-only `model_versions` registration (restart-safe, never overwritten); prediction history survives restarts; timestamps are fixed-length ISO 8601 UTC with +00:00 offset.
+- Analytics endpoints serve the stored Stage 1/2 artifacts with explicit scope labels (full-dataset integrity vs training-only exploratory; CV vs OOF vs held-out test); nothing is recalculated per request; metrics describing a different model version than the active one are refused (503).
+- Security/config: `.env.example` documents APP_HOST/APP_PORT/DB_PATH/ARTIFACTS_DIR/MODEL_DIR/ALLOWED_ORIGINS; localhost binding by default; CORS restricted to explicitly configured origins (wildcard rejected at startup, no credentials); no stack traces in responses (structured error envelope only); CSV export sanitized against spreadsheet formula injection.
+- Tests: 97 Stage 3 checks (T05-T08, T10, risk-band boundaries, contract drift) + 71 Stage 1/2 regression checks = 168 passing in one run (15.78 s). Live uvicorn smoke test of all 18 scenarios (health, predictions, validation errors, analytics, history, CSV, CORS allow/deny, 404, Swagger UI) recorded verbatim in `reports/stage3_smoke_test_log.txt`.
+
 ## Next stages (not started)
 
-Stage 3 (FastAPI backend + SQLite) will load `models/best_model.joblib` via the pointer file and reuse `ml/predict.py` validation and `ml/pipelines.py` schema definitions. Stage 4 (frontend), Stage 5 (QA/enhancements) and Stage 6 (academic deliverables) follow docs/06 stage gates. **Nothing beyond Stage 2 exists yet.**
+Stage 4 (React frontend) will consume this API only (UI never computes substitute predictions); it requires explicit approval. Stage 5 (QA/enhancements, optional batch/replay) and Stage 6 (academic deliverables) follow docs/06 stage gates. **Nothing beyond Stage 3 exists yet.**
