@@ -138,7 +138,7 @@ describe('Failure Prediction page', () => {
     await user.click(screen.getByRole('button', { name: /analyse machine/i }))
 
     expect(await screen.findByText(/The backend rejected the input/i)).toBeInTheDocument()
-    expect(screen.getByText(/Invalid requests are never stored/i)).toBeInTheDocument()
+    expect(screen.getByText(/nothing was saved and no prediction was computed/i)).toBeInTheDocument()
   })
 
   it('shows the honest 503 state and never fabricates a prediction', async () => {
@@ -152,9 +152,9 @@ describe('Failure Prediction page', () => {
     await fillForm(user)
     await user.click(screen.getByRole('button', { name: /analyse machine/i }))
 
-    expect(await screen.findByText(/Assessment could not be completed/i)).toBeInTheDocument()
+    expect(await screen.findByText(/Model service unavailable/i)).toBeInTheDocument()
     expect(screen.getByText(/Prediction service is unavailable/i)).toBeInTheDocument()
-    expect(screen.getByText(/no prediction was produced and nothing was saved/i)).toBeInTheDocument()
+    expect(screen.getByText(/no prediction could be computed and nothing was saved/i)).toBeInTheDocument()
     expect(screen.queryByText(/Assessment result/i)).not.toBeInTheDocument()
   })
 

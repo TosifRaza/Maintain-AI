@@ -9,6 +9,7 @@ import {
   YAxis,
 } from 'recharts'
 import { AXIS_LABEL_STYLE, CHART_COLORS, TOOLTIP_STYLE } from './chartTheme'
+import { useChartAccessibility } from './useChartAccessibility'
 
 export interface GroupedBarSeries {
   key: string
@@ -27,6 +28,7 @@ export function GroupedBarChart({
   heightClass = 'h-full',
   valueFormat = (v: number) => v.toFixed(3),
   yAxisLabel,
+  ariaLabel,
 }: {
   data: Array<Record<string, string | number>>
   series: GroupedBarSeries[]
@@ -34,9 +36,12 @@ export function GroupedBarChart({
   heightClass?: string
   valueFormat?: (v: number) => string
   yAxisLabel?: string
+  /** Accessible chart name (WCAG 1.1.1); required for axe-clean rendering. */
+  ariaLabel?: string
 }) {
+  const containerRef = useChartAccessibility(ariaLabel ?? 'Grouped bar chart')
   return (
-    <div className={heightClass}>
+    <div className={heightClass} ref={containerRef}>
       <ResponsiveContainer width="100%" height="100%" minHeight={260}>
         <BarChart data={data} margin={{ top: 8, right: 8, bottom: yAxisLabel ? 8 : 4, left: 4 }}>
           <CartesianGrid stroke={CHART_COLORS.grid} strokeDasharray="3 3" vertical={false} />

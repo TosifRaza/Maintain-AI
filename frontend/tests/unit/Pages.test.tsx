@@ -102,27 +102,27 @@ describe('Dataset Analytics page', () => {
     expect(screen.getAllByText('-0.87').length).toBeGreaterThan(0) // torque vs speed
   })
 
-  it('documents unavailable chart types honestly', async () => {
+  it('documents the Stage 5 chart-artifact service honestly', async () => {
     stubAll()
     render(
       <MemoryRouter>
         <AnalyticsPage />
       </MemoryRouter>,
     )
-    expect(await screen.findByText(/About chart artifacts/i)).toBeInTheDocument()
-    expect(screen.getByText(/are not served over HTTP/i)).toBeInTheDocument()
-    expect(screen.getByText(/no histogram bins are invented/i)).toBeInTheDocument()
+    expect(await screen.findByText(/Verified chart artifacts served over HTTP/i)).toBeInTheDocument()
+    expect(screen.getByText(/strict filename allowlist and SHA-256 integrity verification/i)).toBeInTheDocument()
+    expect(screen.getByText(/no histogram bin or data point is invented/i)).toBeInTheDocument()
   })
 })
 
 describe('Routing and navigation', () => {
-  it('renders the six routes plus an honest 404', async () => {
+  it('renders the eight routes plus an honest 404', async () => {
     stubAll()
     render(<App />)
     // Overview is the initial route; check the shell
     expect(await screen.findByRole('heading', { name: /Operations Overview/i })).toBeInTheDocument()
 
-    for (const item of ['Overview', 'Failure Prediction', 'Dataset Analytics', 'Model Lab', 'Prediction History', 'About Project']) {
+    for (const item of ['Overview', 'Failure Prediction', 'Batch Assessment', 'Simulated Monitoring', 'Dataset Analytics', 'Model Lab', 'Prediction History', 'About Project']) {
       expect(screen.getAllByRole('link', { name: new RegExp(item, 'i') }).length).toBeGreaterThan(0)
     }
   })

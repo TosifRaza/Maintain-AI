@@ -27,13 +27,13 @@ export function CorrelationHeatmap({
   }
 
   function cellColor(r: number): string {
-    if (r >= 0.5) return 'bg-teal-600 text-white'
+    if (r >= 0.5) return 'bg-teal-700 text-white'
     if (r >= 0.2) return 'bg-teal-300 text-teal-950'
     if (r > 0.05) return 'bg-teal-100 text-teal-900'
     if (r >= -0.05) return 'bg-slate-100 text-slate-700'
     if (r > -0.2) return 'bg-amber-100 text-amber-900'
     if (r > -0.5) return 'bg-amber-300 text-amber-950'
-    return 'bg-red-400 text-white'
+    return 'bg-red-600 text-white'
   }
 
   return (
@@ -85,7 +85,7 @@ export function CorrelationHeatmap({
         <span className="inline-flex items-center gap-1"><span aria-hidden="true" className="h-3 w-5 rounded bg-amber-200" /> negative</span>
         <span className="inline-flex items-center gap-1"><span aria-hidden="true" className="h-3 w-5 rounded bg-slate-100 border border-slate-200" /> near zero</span>
         <span className="inline-flex items-center gap-1"><span aria-hidden="true" className="h-3 w-5 rounded bg-teal-300" /> positive</span>
-        <span className="inline-flex items-center gap-1"><span aria-hidden="true" className="h-3 w-5 rounded bg-teal-600" /> strong positive</span>
+        <span className="inline-flex items-center gap-1"><span aria-hidden="true" className="h-3 w-5 rounded bg-teal-700" /> strong positive</span>
       </div>
     </div>
   )

@@ -141,3 +141,114 @@ describe('typed API client', () => {
     await expect(postPredict(SAMPLE_REQUEST)).rejects.toBeInstanceOf(InvalidResponseError)
   })
 })
+
+// ---------------------------------------------------------------------------
+// Stage 5 hardening regressions
+// ---------------------------------------------------------------------------
+describe('Stage 5 API client hardening', () => {
+  it('refuses to start a request when the caller signal is already aborted', async () => {
+    const controller = new AbortController()
+    controller.abort()
+    const { calls } = installFetchStub([
+      { method: 'GET', match: '/api/health', handler: () => ({ body: '{}' }) },
+    ])
+    await expect(getHealth({ signal: controller.signal })).rejects.toMatchObject({
+      name: 'AbortError',
+    })
+    expect(calls).toHaveLength(0)
+  })
+
+  it('treats a malformed OK body as InvalidResponseError (never silently renders)', async () => {
+    installFetchStub([
+      { method: 'GET', match: '/api/health', handler: () => ({ body: '<html>502 Bad Gateway</html>' }) },
+    ])
+    await expect(getHealth()).rejects.toMatchObject({
+      name: 'InvalidResponseError',
+      message: expect.stringContaining('not valid JSON'),
+    })
+  })
+
+  it('keeps the download timeout armed until the response BODY is consumed', async () => {
+    vi.useFakeTimers()
+    try {
+      // A response whose body never completes: headers arrive OK, then hang.
+      const stub = vi.fn(
+        (_input: RequestInfo | URL, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => {
+              reject(new DOMException('The operation was aborted.', 'AbortError'))
+            })
+          }),
+      )
+      vi.stubGlobal('fetch', stub)
+      const promise = exportPredictionsCsv({})
+      const assertion = expect(promise).rejects.toBeInstanceOf(ApiTimeoutError)
+      // Downloads use a raised floor (60 s) so CSV bodies have time to arrive.
+      await vi.advanceTimersByTimeAsync(60000)
+      await assertion
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('sends batch uploads as multipart with the file part and validates the response', async () => {
+    const { calls } = installFetchStub([
+      {
+        method: 'POST',
+        match: '/api/predict/batch',
+        handler: () => ({
+          body: JSON.stringify({
+            model_version: 'v1.0.0-test',
+            total_data_rows: 1,
+            valid_rows: 1,
+            invalid_rows: 0,
+            results: [{
+              row_number: 1, machine_type: 'L', air_temperature: 298.1,
+              process_temperature: 308.6, rotational_speed: 1551, torque: 42.8,
+              tool_wear: 0, machine_failure: 0, prediction_label: 'No Failure',
+              failure_score: 0.000389, risk_band: 'Low', model_version: 'v1.0.0-test',
+              warnings: [],
+            }],
+            errors: [],
+            persisted: false,
+            scope_note: 'non-persisting',
+            score_terminology: 'estimated failure score',
+          }),
+        }),
+      },
+    ])
+    const file = new File(['machine_type,air_temperature\nL,298.1\n'], 'batch.csv', { type: 'text/csv' })
+    const { postPredictBatch } = await import('@/services/api')
+    const response = await postPredictBatch(file)
+    expect(response.valid_rows).toBe(1)
+    expect(response.persisted).toBe(false)
+    expect(calls[0].method).toBe('POST')
+    // FormData body is passed through untouched (browser sets the boundary).
+    expect(calls[0].body).toBeUndefined()
+  })
+
+  it('rejects a batch response whose results are not row-wise objects', async () => {
+    installFetchStub([
+      {
+        method: 'POST',
+        match: '/api/predict/batch',
+        handler: () => ({
+          body: JSON.stringify({
+            model_version: 'v1.0.0-test',
+            total_data_rows: 1,
+            valid_rows: 1,
+            invalid_rows: 0,
+            results: ['not-an-object'],
+            errors: [],
+            persisted: false,
+            scope_note: 'x',
+            score_terminology: 'x',
+          }),
+        }),
+      },
+    ])
+    const file = new File(['x'], 'batch.csv', { type: 'text/csv' })
+    const { postPredictBatch } = await import('@/services/api')
+    await expect(postPredictBatch(file)).rejects.toBeInstanceOf(InvalidResponseError)
+  })
+})

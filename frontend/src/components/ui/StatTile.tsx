@@ -40,7 +40,7 @@ export function StatTile({
         {value}
       </p>
       {sub && <p className="mt-1 text-micro text-muted">{sub}</p>}
-      {scope && <p className="mt-2 text-micro italic text-slate-400">{scope}</p>}
+      {scope && <p className="mt-2 text-micro italic text-slate-500">{scope}</p>}
     </div>
   )
 }

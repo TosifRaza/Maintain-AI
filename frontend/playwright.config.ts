@@ -5,14 +5,21 @@ import { fileURLToPath } from 'node:url'
 const here = path.dirname(fileURLToPath(import.meta.url))
 
 /**
- * MAINTAIN AI end-to-end tests (Stage 4, T09).
+ * MAINTAIN AI end-to-end tests (Stage 4 T09 + Stage 5 T09 extension/a11y).
  *
  * Runs the REAL FastAPI backend (dedicated temporary SQLite database
  * data/runtime/e2e_t09.db — never the developer's runtime database) and the
  * REAL Vite dev server, then drives the application in chromium.
  *
- * The backend webServer command clears the temporary DB first so assertions
- * about persisted records are deterministic.
+ * Stage 5 portability fix: the backend webServer command is a portable
+ * Node.js script (tests/e2e_backend_server.mjs) — no Bash-specific syntax —
+ * so the suite runs unchanged on Windows, macOS and Linux. The script clears
+ * the temporary DB first so assertions about persisted records are
+ * deterministic.
+ *
+ * OS tested: Linux x86_64 (see MAINTAIN_AI_Stage5_Completion_Report.md).
+ * Windows/macOS portability is implemented (no POSIX-only commands) but only
+ * documented, not claimed as tested.
  */
 export default defineConfig({
   testDir: './tests/e2e',
@@ -35,16 +42,12 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: 'bash -c "rm -f ../data/runtime/e2e_t09.db && cd .. && python -m uvicorn backend.app.main:create_app --factory --host 127.0.0.1 --port 8000"',
+      // Portable Node.js launcher: clears the temp DB, spawns uvicorn.
+      command: 'node tests/e2e_backend_server.mjs',
       url: 'http://127.0.0.1:8000/api/health',
       reuseExistingServer: false,
       timeout: 90000,
       cwd: here,
-      env: {
-        DB_PATH: 'data/runtime/e2e_t09.db',
-        APP_HOST: '127.0.0.1',
-        APP_PORT: '8000',
-      },
     },
     {
       command: 'npm run dev',

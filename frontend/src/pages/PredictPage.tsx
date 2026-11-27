@@ -19,22 +19,31 @@ import {
   type PredictFormErrors,
   type PredictFormValues,
 } from '@/utils/validation'
+import { describePredictFailure } from '@/utils/predictFailure'
 import { formatUtcTimestamp, FEATURE_LABELS } from '@/utils/format'
 import type { PredictResponse } from '@/types/api'
 
 /**
  * Page 2 — Machine health assessment (primary functionality).
  *
- * Rules implemented exactly as authorized:
+ * Rules implemented exactly as authorized (Stage 5 refinements):
  * - the predicted class comes from the backend's machine_failure field
  *   (never computed from the risk band in the frontend);
  * - the score gauge is a display bucket, clearly marked uncalibrated;
  * - no automatic retry of POST /api/predict (a retry could persist a
  *   duplicate assessment);
+ * - error handling distinguishes model_unavailable, model_incompatible,
+ *   persistence_error, connectivity failure, timeout, malformed response
+ *   and unexpected server failure — with honest guidance per case;
+ * - timeouts never claim "nothing was saved": the user is told to check
+ *   Prediction History before resubmitting (the assessment may already be
+ *   persisted);
+ * - previous results are CLEARED as soon as a new assessment starts, so a
+ *   stale result can never be confused with the new request;
  * - contract-invalid values are rejected locally; valid out-of-distribution
  *   values are allowed and the backend's reliability warnings are displayed;
- * - if the model is unavailable (503), the actual error is shown and no
- *   substitute prediction is produced.
+ * - the form is compact and grouped (identity / thermal / mechanical) for
+ *   readability without removing scientific caveats.
  */
 export function PredictPage() {
   useDocumentTitle('Failure Prediction')
@@ -42,7 +51,8 @@ export function PredictPage() {
   const [errors, setErrors] = useState<PredictFormErrors>({})
   const [submitting, setSubmitting] = useState(false)
   const [result, setResult] = useState<PredictResponse | null>(null)
-  const [formError, setFormError] = useState<{ title: string; message: string; status?: number } | null>(null)
+  const [failure, setFailure] = useState<ReturnType<typeof describePredictFailure> | null>(null)
+  const [resultClearedNote, setResultClearedNote] = useState(false)
 
   // Training-range guidance from the actual data summary (may be null while
   // loading — the form still works without it; guidance is optional).
@@ -59,15 +69,17 @@ export function PredictPage() {
     if (!sample) return
     setValues({ ...sample.values })
     setErrors({})
-    setFormError(null)
-    // Result stays until Reset is used; the sample only pre-fills the form.
+    setFailure(null)
+    // Result stays until Reset is used or a new assessment starts; the
+    // sample only pre-fills the form.
   }
 
   function reset() {
     setValues({ ...EMPTY_PREDICT_FORM })
     setErrors({})
     setResult(null)
-    setFormError(null)
+    setFailure(null)
+    setResultClearedNote(false)
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -78,31 +90,37 @@ export function PredictPage() {
     setErrors(fieldErrors)
     if (!request) {
       setResult(null)
+      setFailure(null)
       return
     }
 
+    // Stage 5: clear any previous result IMMEDIATELY so a stale verdict can
+    // never be mistaken for the outcome of the request now being submitted.
+    if (result !== null) setResultClearedNote(true)
+    setResult(null)
+    setFailure(null)
+
     setSubmitting(true)
-    setFormError(null)
     try {
       const prediction = await postPredict(request)
       setResult(prediction)
+      setResultClearedNote(false)
     } catch (error) {
-      const described = describeError(error)
+      const described = describePredictFailure(error)
       setResult(null)
-      setFormError({
-        title: described.kind === 'http' && described.status === 422 ? 'The backend rejected the input' : 'Assessment could not be completed',
-        message: described.message,
-        status: described.status,
-      })
+      setFailure(described)
       // HTTP 422 field mapping: mark the fields the backend named.
-      if (described.kind === 'http' && described.fields && described.fields.length > 0) {
-        const backendErrors: PredictFormErrors = {}
-        for (const field of described.fields) {
-          if (field in EMPTY_PREDICT_FORM) {
-            backendErrors[field as keyof PredictFormValues] = { message: described.message }
+      if (described.title === 'The backend rejected the input') {
+        const describedFields = describeErrorFields(error)
+        if (describedFields.length > 0) {
+          const backendErrors: PredictFormErrors = {}
+          for (const field of describedFields) {
+            if (field in EMPTY_PREDICT_FORM) {
+              backendErrors[field as keyof PredictFormValues] = { message: described.message }
+            }
           }
+          if (Object.keys(backendErrors).length > 0) setErrors(backendErrors)
         }
-        if (Object.keys(backendErrors).length > 0) setErrors(backendErrors)
       }
     } finally {
       setSubmitting(false)
@@ -121,7 +139,7 @@ export function PredictPage() {
           Enter the six process parameters of a machine record and submit an assessment. The
           request goes to the FastAPI backend, which loads the checksum-verified Decision Tree
           once at startup and persists every successful assessment. This page never computes a
-          substitute prediction locally.
+          substitute prediction locally and never retries a submission automatically.
         </p>
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
@@ -130,12 +148,13 @@ export function PredictPage() {
             <CardHeader>
               <CardTitle>Machine input</CardTitle>
               <CardDescription>
-                Six parameters, exactly as the model was trained to read them. Units are shown per field.
+                Six parameters, grouped by what they describe. Units are shown per field.
               </CardDescription>
             </CardHeader>
             <CardBody>
               <form onSubmit={handleSubmit} noValidate aria-label="Machine health assessment form">
-                <div className="space-y-4">
+                <fieldset className="space-y-4">
+                  <legend className="mb-2 text-caption font-semibold text-ink">Machine identity</legend>
                   <SelectField
                     label="Machine type"
                     value={values.machine_type}
@@ -148,7 +167,10 @@ export function PredictPage() {
                     <option value="M">M — Medium quality variant</option>
                     <option value="H">H — High quality variant</option>
                   </SelectField>
+                </fieldset>
 
+                <fieldset className="mt-5 space-y-4">
+                  <legend className="mb-2 text-caption font-semibold text-ink">Thermal process</legend>
                   <TextField
                     label="Air temperature"
                     unit="kelvin [K]"
@@ -167,6 +189,10 @@ export function PredictPage() {
                     error={errors.process_temperature?.message}
                     hint={trainingRangeHint('process_temperature', stats?.['Process temperature [K]']) ?? 'Process (tool) temperature in kelvin; must be greater than 0 K.'}
                   />
+                </fieldset>
+
+                <fieldset className="mt-5 space-y-4">
+                  <legend className="mb-2 text-caption font-semibold text-ink">Mechanical load</legend>
                   <TextField
                     label="Rotational speed"
                     unit="rpm"
@@ -194,7 +220,7 @@ export function PredictPage() {
                     error={errors.tool_wear?.message}
                     hint={trainingRangeHint('tool_wear', stats?.['Tool wear [min]']) ?? 'Minutes of tool use at the moment of the process; 0 or more.'}
                   />
-                </div>
+                </fieldset>
 
                 <div className="mt-6 flex flex-wrap items-center gap-3">
                   <Button type="submit" loading={submitting}>
@@ -227,24 +253,25 @@ export function PredictPage() {
 
           {/* ---------------- Right: result panel ---------------- */}
           <div className="space-y-4" aria-live="polite">
-            {formError && (
+            {resultClearedNote && !result && (
+              <Alert tone="info" title="Previous result cleared">
+                The earlier assessment result was removed from the screen while this new assessment
+                is being processed, so the two can never be confused. Saved assessments remain in
+                Prediction History.
+              </Alert>
+            )}
+
+            {failure && (
               <Alert
-                tone={formError.status === 422 ? 'warning' : 'error'}
-                title={formError.title}
+                tone={failure.tone === 'warning' ? 'warning' : 'error'}
+                title={failure.title}
               >
-                <p>{formError.message}</p>
-                {formError.status === 503 && (
-                  <p className="mt-1">
-                    The model service is unavailable, so no prediction was produced and nothing
-                    was saved. This interface never fabricates a substitute result; restore the
-                    backend/model artifacts and submit again.
-                  </p>
-                )}
-                {formError.status === 422 && (
-                  <p className="mt-1">
-                    Invalid requests are never stored in prediction history.
-                  </p>
-                )}
+                <p>{failure.message}</p>
+                <ul className="mt-2 list-disc space-y-1 pl-4">
+                  {failure.guidance.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
               </Alert>
             )}
 
@@ -318,7 +345,7 @@ export function PredictPage() {
                   <CardTitle>{submitting ? 'Assessing machine…' : 'Result'}</CardTitle>
                   <CardDescription>
                     {submitting
-                      ? 'The backend is processing the request. This may take a moment; the form is disabled to prevent duplicate submissions.'
+                      ? 'The backend is processing the request. This may take a moment; the form is disabled to prevent duplicate submissions, and the request is never retried automatically.'
                       : 'Awaiting input — submit the form to obtain a real prediction from the backend.'}
                   </CardDescription>
                 </CardHeader>
@@ -372,4 +399,10 @@ export function PredictPage() {
       </div>
     </AppShell>
   )
+}
+
+/** Extracts the backend's field names from an HTTP 422 error, safely. */
+function describeErrorFields(error: unknown): string[] {
+  const described = describeError(error)
+  return described.fields ?? []
 }

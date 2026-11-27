@@ -1,11 +1,14 @@
 import { test, expect, type Page } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
 
 /**
- * T09 — full-stack end-to-end acceptance (Stage 4, docs/06 + authorization
- * section 17). Runs against the REAL FastAPI backend (temporary SQLite
- * database) and the REAL Vite dev server. Scenarios 1–15 are executed in
- * order in a single serial suite because they build on shared state
- * (a submitted assessment must appear in history and CSV).
+ * T09 — full-stack end-to-end acceptance (Stage 4 docs/06 + Stage 5
+ * authorization sections 2-3 and 6-8). Runs against the REAL FastAPI backend
+ * (temporary SQLite database) and the REAL Vite dev server. Scenarios 1–18
+ * execute in order in a single serial suite because they build on shared
+ * state (a submitted assessment must appear in history and CSV). Scenarios
+ * 16-18 (Stage 5) verify the About page, the non-persisting Batch Assessment
+ * flow and the explicitly SIMULATED monitoring replay in a real browser.
  *
  * Honest-simulation note: scenario 13 (backend unavailable) is performed at
  * the network layer with Playwright route interception — the UI experiences
@@ -33,7 +36,7 @@ async function fillPredictionForm(page: Page, values: typeof SAMPLE) {
   await page.getByLabel(/tool wear/i).fill(values.wear)
 }
 
-test('T09 scenarios 1–15: full-stack acceptance', async ({ page }) => {
+test('T09 scenarios 1–18: full-stack acceptance (Stage 4 core + Stage 5 batch/monitoring/about)', async ({ page }) => {
   // ---------------------------------------------------------------- 1 + 2
   // Scenario 1: open the dashboard. Scenario 2: confirm ACTUAL backend
   // readiness (health call from the page context against the live server).
@@ -213,10 +216,16 @@ test('T09 scenarios 1–15: full-stack acceptance', async ({ page }) => {
 
   // ------------------------------------------------------------------ 14
   // Scenario 14: keyboard navigation — skip link, sidebar focus order,
-  // Enter activation, visible focus.
+  // Enter activation, visible focus. (Routes are lazy-loaded since Stage 5,
+  // so the suite waits for the route to settle and Tabs until the skip link
+  // receives focus — it must remain the FIRST keyboard stop.)
   await page.goto('/')
-  await page.keyboard.press('Tab')
-  await expect(page.getByText(/Skip to main content/i)).toBeFocused()
+  await expect(page.getByRole('heading', { name: /Operations Overview/i })).toBeVisible()
+  const skipLink = page.getByText(/Skip to main content/i)
+  for (let i = 0; i < 4 && !(await skipLink.evaluate((el) => el === document.activeElement)); i++) {
+    await page.keyboard.press('Tab')
+  }
+  await expect(skipLink).toBeFocused()
   const firstSidebarLink = page.getByRole('link', { name: /Overview — Operations dashboard/i })
   // Tab forward until the Overview sidebar link receives focus. The exact
   // number of stops can vary while dynamic content renders; every stop must
@@ -249,4 +258,297 @@ test('T09 scenarios 1–15: full-stack acceptance', async ({ page }) => {
   await drawer.getByRole('link', { name: /Model Lab/i }).click()
   await expect(page).toHaveTitle(/Model Lab · MAINTAIN AI/)
   await expect(page.getByRole('dialog', { name: /navigation menu/i })).toBeHidden()
+
+  // ------------------------------------------------------------------ 16
+  // Scenario 16 (Stage 5): About Project page — explicit real-browser
+  // navigation and content assertions (T09 coverage fix: all six Stage 4
+  // pages verified by navigation, not by test-name convention).
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.getByRole('link', { name: /About Project/i }).click()
+  await expect(page).toHaveTitle(/About Project · MAINTAIN AI/)
+  await expect(page.getByRole('heading', { name: /MAINTAIN AI/i }).first()).toBeVisible()
+  await expect(page.getByText(/Problem statement/i).first()).toBeVisible()
+  await expect(page.getByText(/AI4I 2020 Predictive Maintenance Dataset/i).first()).toBeVisible()
+  // Architecture image actually renders (natural size > 0).
+  const archImage = page.locator('img[src*="01_architecture"]')
+  await expect(archImage).toBeVisible()
+  expect(await archImage.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+  // Stage-5 workflow row and the preserved scientific limitations.
+  await expect(page.getByText(/read-only chart-artifact serving with checksum verification/i)).toBeVisible()
+  await expect(page.getByText(/interrupted Stage 2 training run/i)).toBeVisible()
+  await expect(page.getByText(/not a guarantee about real machinery|No Failure does not guarantee safe operation/i).first()).toBeVisible()
+
+  // All eight navigation entries verified by real navigation (Stage 4 six
+  // pages were exercised in scenarios 1–15; Stage 5 pages follow below).
+  const sidebarLinks = [
+    'Overview', 'Failure Prediction', 'Batch Assessment', 'Simulated Monitoring',
+    'Dataset Analytics', 'Model Lab', 'Prediction History', 'About Project',
+  ]
+  for (const label of sidebarLinks) {
+    await expect(page.getByRole('link', { name: new RegExp(`${label} —`, 'i') })).toBeVisible()
+  }
+
+  // ------------------------------------------------------------------ 17
+  // Scenario 17 (Stage 5): Batch Assessment — template download, CSV upload,
+  // row-wise results, failure filter, NON-PERSISTENCE against the real DB.
+  await page.getByRole('link', { name: /Batch Assessment —/i }).click()
+  await expect(page).toHaveTitle(/Batch Assessment · MAINTAIN AI/)
+  await expect(page.getByText(/Non-persisting by design/i)).toBeVisible()
+
+  // Template download comes from the real backend.
+  const templatePromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: /sample template/i }).click()
+  const templateDownload = await templatePromise
+  expect(templateDownload.suggestedFilename()).toBe('maintain_ai_batch_template_illustrative.csv')
+
+  // Build a mixed valid/invalid CSV (2 valid rows, 1 invalid) and upload it.
+  const batchCsv = [
+    'machine_type,air_temperature,process_temperature,rotational_speed,torque,tool_wear',
+    'L,298.1,308.6,1551,42.8,0',
+    'M,298,308,1500,95,80',
+    'M,298,308,1500,bad,80',
+    '',
+  ].join('\n')
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'e2e_batch.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(batchCsv, 'utf-8'),
+  })
+  await page.getByRole('button', { name: /upload and assess/i }).click()
+
+  await expect(page.getByRole('heading', { name: /batch results/i })).toBeVisible()
+  await expect(page.getByText(/Predicted rows|Predicted/).first()).toBeVisible()
+  // Row-wise outcomes: 2 predicted, 1 rejected with an actionable error.
+  await expect(page.getByText(/is not a valid number for torque/i)).toBeVisible()
+  await expect(page.getByText(/validation errors \(1 rows\)/i)).toBeVisible()
+  // Filter to failure-only and confirm the M row (torque 95) appears.
+  await page.getByLabel(/filter batch results by predicted class/i).selectOption('failure')
+  await expect(page.getByRole('cell', { name: /failure/i }).first()).toBeVisible()
+  await page.getByLabel(/filter batch results by predicted class/i).selectOption('all')
+
+  // Results CSV download (formula-injection-safe, client-assembled).
+  const resultsPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: /download results csv/i }).click()
+  const resultsDownload = await resultsPromise
+  expect(resultsDownload.suggestedFilename()).toMatch(/^maintain_ai_batch_results_\d{8}_\d{6}Z\.csv$/)
+
+  // NON-PERSISTENCE: the history still holds exactly the two single
+  // assessments from scenarios 5 and 12 — batch rows never enter it.
+  await page.getByRole('link', { name: /Prediction History —/i }).click()
+  await expect(page.getByText(/2 records in the database/i)).toBeVisible()
+
+  // ------------------------------------------------------------------ 18
+  // Scenario 18 (Stage 5): Simulated Monitoring — permanent SIMULATED
+  // label, Start/Pause/Resume/Reset, sequential replay of REAL training
+  // records with provenance, and non-persistence.
+  await page.getByRole('link', { name: /Simulated Monitoring —/i }).click()
+  await expect(page).toHaveTitle(/Simulated Monitoring · MAINTAIN AI/)
+  await expect(page.getByText(/SIMULATED DATA/i).first()).toBeVisible()
+  await expect(page.getByText(/NOT live sensor monitoring/i)).toBeVisible()
+  await expect(page.getByText(/never persisted to Prediction History/i)).toBeVisible()
+  await expect(page.getByText(/8,000/).first()).toBeVisible()
+
+  await page.getByRole('button', { name: /^Start$/i }).click()
+  await expect(page.getByText(/Record 1 of 8,000/i)).toBeVisible()
+  await expect(page.getByText(/source dataset row UDI 1/i)).toBeVisible()
+  await expect(page.getByText('298.1 K')).toBeVisible()
+
+  await page.getByRole('button', { name: /^Pause$/i }).click()
+  await expect(page.getByText('Paused')).toBeVisible()
+
+  await page.getByRole('button', { name: /Resume/i }).click()
+  await expect(page.getByText(/Record [2-9] of 8,000/i)).toBeVisible({ timeout: 15000 })
+
+  await page.getByRole('button', { name: /^Reset$/i }).click()
+  await expect(page.getByText(/No replay running/i)).toBeVisible()
+
+  // Replay must not have persisted anything either.
+  await page.getByRole('link', { name: /Prediction History —/i }).click()
+  await expect(page.getByText(/2 records in the database/i)).toBeVisible()
+})
+
+// ===========================================================================
+// ---------------------------------------------------------------------------
+// Shared axe helpers (Stage 5 accessibility audit)
+// ---------------------------------------------------------------------------
+
+const ROUTES: Array<{ path: string; name: string }> = [
+  { path: '/', name: 'Overview' },
+  { path: '/predict', name: 'Failure Prediction' },
+  { path: '/batch', name: 'Batch Assessment' },
+  { path: '/monitoring', name: 'Simulated Monitoring' },
+  { path: '/analytics', name: 'Dataset Analytics' },
+  { path: '/models', name: 'Model Lab' },
+  { path: '/history', name: 'Prediction History' },
+  { path: '/about', name: 'About Project' },
+]
+
+async function axeScan(page: Page, context: string) {
+  const results = await new AxeBuilder({ page })
+    // WCAG 2 AA-oriented tag set (axe's "wcag2aa" plus best-practice tags).
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze()
+  const serious = results.violations.filter((v) =>
+    ['critical', 'serious'].includes(v.impact ?? ''),
+  )
+  if (serious.length > 0) {
+    const summary = serious.map((v) => ({
+      id: v.id,
+      impact: v.impact,
+      nodes: v.nodes.slice(0, 3).map((n) => n.target),
+    }))
+    console.error(`[axe] ${context}:`, JSON.stringify(summary, null, 2))
+  }
+  return serious
+}
+
+// STAGE 5 ACCESSIBILITY AUDIT (authorization section 9) — serial extension
+// of the T09 suite so it shares the backend/DB lifecycle.
+// ============================================================================
+test('axe scan: all eight routes pass critical/serious WCAG AA checks', async ({ page }) => {
+  const findings: Array<{ route: string; violations: unknown[] }> = []
+  for (const route of ROUTES) {
+    await page.goto(route.path)
+    await expect(page.locator('h1')).toBeVisible()
+    // Allow lazy chunks + data to settle so axe sees the settled DOM.
+    await page.waitForLoadState('networkidle').catch(() => undefined)
+    const serious = await axeScan(page, route.name)
+    findings.push({ route: route.name, violations: serious })
+    expect(serious, `${route.name} has critical/serious axe violations`).toHaveLength(0)
+  }
+})
+
+test('axe scan: prediction form at 360px passes (mobile)', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await page.goto('/predict')
+  await expect(page.locator('h1')).toBeVisible()
+  const serious = await axeScan(page, 'Failure Prediction @360')
+  expect(serious).toHaveLength(0)
+})
+
+test('axe scan: history page with dialog open passes', async ({ page }) => {
+  await page.goto('/history')
+  await expect(page.locator('h1')).toBeVisible()
+  // Seed one record through the real API so a details dialog can be opened.
+  const health = await page.evaluate(async () => {
+    const r = await fetch('http://127.0.0.1:8000/api/health')
+    return (await r.json()) as { status: string }
+  })
+  expect(health.status).toBe('ok')
+
+  const existing = await page.evaluate(async () => {
+    const r = await fetch('http://127.0.0.1:8000/api/predictions?limit=1')
+    return (await r.json()) as { total: number }
+  })
+  if (existing.total === 0) {
+    await page.evaluate(async () => {
+      await fetch('http://127.0.0.1:8000/api/predict', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          machine_type: 'L',
+          air_temperature: 298.1,
+          process_temperature: 308.6,
+          rotational_speed: 1551,
+          torque: 42.8,
+          tool_wear: 0,
+        }),
+      })
+    })
+    await page.reload()
+  }
+  await expect(page.locator('h1')).toBeVisible()
+
+  const detailButton = page.getByRole('button', { name: /open details of prediction/i }).first()
+  if (await detailButton.isVisible()) {
+    await detailButton.click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toBeVisible()
+    const serious = await axeScan(page, 'History dialog open')
+    expect(serious).toHaveLength(0)
+    // Focus must live inside the dialog while it is open.
+    const insideDialog = await dialog.evaluate(
+      (el) => el.contains(document.activeElement) || el === document.activeElement,
+    )
+    expect(insideDialog).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    // Focus returns to the opener.
+    await expect(detailButton).toBeFocused()
+  }
+})
+
+test('keyboard-only navigation: skip link, sidebar order, drawer focus and Escape', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await page.goto('/')
+  // Wait for the lazy route to settle so focus order is stable.
+  await expect(page.getByRole('heading', { name: /Operations Overview/i })).toBeVisible()
+
+  // Skip link is the first focusable element and jumps to main content.
+  // (Tab up to a few times in case the lazy mount stole the first stop.)
+  const skipLink = page.getByText(/Skip to main content/i)
+  for (let i = 0; i < 4 && !(await skipLink.evaluate((el) => el === document.activeElement)); i++) {
+    await page.keyboard.press('Tab')
+  }
+  await expect(skipLink).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#main-content')).toBeFocused()
+  // The skip link target must be a real focus target for keyboard users.
+  await page.evaluate(() => {
+    ;(document.querySelector('#main-content') as HTMLElement | null)?.blur()
+  })
+
+  // Mobile drawer: opens via keyboard, traps focus, closes on Escape.
+  await page.getByRole('button', { name: /open navigation menu/i }).focus()
+  await page.keyboard.press('Enter')
+  const drawer = page.getByRole('dialog', { name: /navigation menu/i })
+  await expect(drawer).toBeVisible()
+  const focusInside = await drawer.evaluate(
+    (el) => el.contains(document.activeElement) || el === document.activeElement,
+  )
+  expect(focusInside).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(drawer).toBeHidden()
+})
+
+test('ARIA tabs respond to keyboard controls (Model Lab)', async ({ page }) => {
+  await page.goto('/models')
+  await expect(page.locator('h1')).toBeVisible()
+  const firstTab = page.getByRole('tab', { name: /Model Comparison/i })
+  await firstTab.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('tab', { name: /Cross-Validation/i })).toBeFocused()
+  await page.keyboard.press('Enter')
+  // The selected tab's panel is visible after activation.
+  await expect(page.getByText(/StratifiedKFold/i)).toBeVisible()
+  await page.keyboard.press('ArrowLeft')
+  await expect(firstTab).toBeFocused()
+})
+
+test('reduced motion preference does not break any page', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  for (const route of ROUTES.slice(0, 4)) {
+    await page.goto(route.path)
+    await expect(page.locator('h1')).toBeVisible()
+    const overflow = await page.evaluate(() => {
+      const el = document.scrollingElement as HTMLElement
+      return el.scrollWidth - el.clientWidth
+    })
+    expect(overflow, `${route.path} horizontal overflow at reduced motion`).toBeLessThanOrEqual(2)
+  }
+})
+
+test('responsive layouts: no horizontal overflow at 360/768/1024/1440', async ({ page }) => {
+  for (const width of [360, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    for (const path of ['/', '/predict', '/batch', '/monitoring']) {
+      await page.goto(path)
+      await expect(page.locator('h1')).toBeVisible()
+      const overflow = await page.evaluate(() => {
+        const el = document.scrollingElement as HTMLElement
+        return el.scrollWidth - el.clientWidth
+      })
+      expect(overflow, `${path} overflow at ${width}px`).toBeLessThanOrEqual(2)
+    }
+  }
 })

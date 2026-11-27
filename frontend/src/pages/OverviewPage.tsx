@@ -12,10 +12,8 @@ import { THead, TBody, Th, Td, TableWrap } from '@/components/ui/Table'
 import { FailureBadge, Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { ChartCard } from '@/components/charts/ChartCard'
-import { DonutChart } from '@/components/charts/DonutChart'
+import { LazyDonutChart, LazyGroupedBarChart, LazyHorizontalBarChart } from '@/components/charts/lazyCharts'
 import { CLASS_COLORS } from '@/components/charts/chartTheme'
-import { GroupedBarChart } from '@/components/charts/GroupedBarChart'
-import { HorizontalBarChart } from '@/components/charts/HorizontalBarChart'
 import { formatNumber, formatPercent, formatMetric, formatUtcTimestamp, truncate } from '@/utils/format'
 
 /**
@@ -137,7 +135,7 @@ export function OverviewPage() {
                   scope="Full dataset integrity statistics"
                   summary={`Donut chart of the full dataset composition: ${formatNumber(classCounts.full_dataset['0'])} rows with no failure and ${formatNumber(classCounts.full_dataset['1'])} rows with failure, a failure rate of ${formatPercent(classCounts.full_dataset_failure_rate)}.`}
                 >
-                  <DonutChart
+                  <LazyDonutChart
                     data={[
                       { name: 'No failure', value: classCounts.full_dataset['0'], color: CLASS_COLORS.noFailure },
                       { name: 'Failure', value: classCounts.full_dataset['1'], color: CLASS_COLORS.failure },
@@ -163,7 +161,7 @@ export function OverviewPage() {
                   scope={metrics.data?.scope_labels.tuned_cv}
                   summary={`Bar chart of tuned five-fold cross-validation F1 on the training partition: Logistic Regression ${tuned.logistic_regression.best_mean_cv_f1.toFixed(4)}, Decision Tree ${tuned.decision_tree.best_mean_cv_f1.toFixed(4)}, Random Forest ${tuned.random_forest.best_mean_cv_f1.toFixed(4)}. The Decision Tree won the selection lock.`}
                 >
-                  <GroupedBarChart
+                  <LazyGroupedBarChart
                     data={[
                       {
                         name: 'Logistic Regression',
@@ -205,7 +203,7 @@ export function OverviewPage() {
                   scope="Training partition exploratory analysis"
                   summary={`Bar chart of failure rate per machine quality variant on the training partition: L ${formatPercent(rates.L.rate)} (${rates.L.failures} of ${formatNumber(rates.L.rows)} rows), M ${formatPercent(rates.M.rate)} (${rates.M.failures} of ${formatNumber(rates.M.rows)}), H ${formatPercent(rates.H.rate)} (${rates.H.failures} of ${formatNumber(rates.H.rows)}).`}
                 >
-                  <HorizontalBarChart
+                  <LazyHorizontalBarChart
                     data={[
                       { name: 'L — Low', value: rates.L.rate },
                       { name: 'M — Medium', value: rates.M.rate },

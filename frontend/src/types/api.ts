@@ -312,3 +312,117 @@ export interface ModelMetrics {
   feature_importance: FeatureImportance
   scientific_limitations_note: string
 }
+
+// ---------------------------------------------------------------------------
+// Stage 5 — batch prediction (POST /api/predict/batch)
+// ---------------------------------------------------------------------------
+
+export interface BatchRowResult {
+  row_number: number
+  machine_type: string
+  air_temperature: number
+  process_temperature: number
+  rotational_speed: number
+  torque: number
+  tool_wear: number
+  machine_failure: 0 | 1
+  prediction_label: string
+  failure_score: number
+  risk_band: RiskBand
+  model_version: string
+  warnings: string[]
+}
+
+export interface BatchRowErrorItem {
+  field: string
+  code: string
+  message: string
+}
+
+export interface BatchRowError {
+  row_number: number
+  errors: BatchRowErrorItem[]
+}
+
+export interface BatchPredictionResponse {
+  model_version: string
+  total_data_rows: number
+  valid_rows: number
+  invalid_rows: number
+  results: BatchRowResult[]
+  errors: BatchRowError[]
+  persisted: boolean
+  scope_note: string
+  score_terminology: string
+}
+
+// ---------------------------------------------------------------------------
+// Stage 5 — simulated monitoring replay (explicitly simulated)
+// ---------------------------------------------------------------------------
+
+export interface ReplayMeta {
+  simulated: boolean
+  total_records: number
+  sequence: string
+  fields: string[]
+  field_units: Record<string, string>
+  model_version: string
+  dataset: { name: string; doi: string; sha256: string }
+  persisted: boolean
+  scope_note: string
+  provenance_note: string
+  recorded_label_note: string
+}
+
+export interface ReplayRecord {
+  index: number
+  total_records: number
+  simulated: boolean
+  persisted: boolean
+  source: { dataset_row_udi: number; partition: string; scope_note: string }
+  inputs: {
+    machine_type: MachineType
+    air_temperature: number
+    process_temperature: number
+    rotational_speed: number
+    torque: number
+    tool_wear: number
+  }
+  recorded: { machine_failure: 0 | 1; note: string }
+  inference: {
+    machine_failure: 0 | 1
+    prediction_label: string
+    failure_score: number
+    risk_band: RiskBand
+    warnings: string[]
+    model_version: string
+  }
+  scope_note: string
+}
+
+// ---------------------------------------------------------------------------
+// Stage 5 — approved chart artifacts (read-only endpoint)
+// ---------------------------------------------------------------------------
+
+/** The 20 approved chart artifacts (artifacts/charts_manifest.json). */
+export type ChartArtifactName =
+  | '01_class_distribution.png'
+  | '02_machine_type_distribution.png'
+  | '03_failure_frequency_by_type.png'
+  | '04_air_temperature_distribution.png'
+  | '05_process_temperature_distribution.png'
+  | '06_rotational_speed_distribution.png'
+  | '07_torque_distribution.png'
+  | '08_tool_wear_distribution.png'
+  | '09_correlation_heatmap.png'
+  | '10_features_by_failure_class.png'
+  | '11_torque_vs_rotational_speed.png'
+  | '12_temperature_difference.png'
+  | '13_baseline_model_comparison.png'
+  | '14_cv_f1_comparison.png'
+  | '15_baseline_vs_tuned.png'
+  | '16_oof_confusion_matrices.png'
+  | '17_test_confusion_matrix.png'
+  | '18_pr_curve.png'
+  | '19_roc_curve.png'
+  | '20_feature_importance.png'

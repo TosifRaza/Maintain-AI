@@ -1,5 +1,5 @@
 /**
- * MAINTAIN AI — centralized API client (Stage 4).
+ * MAINTAIN AI — centralized API client (Stage 5).
  *
  * A single thin wrapper over the native Fetch API:
  * - base URL from VITE_API_BASE_URL (documented in frontend/.env.example);
@@ -7,8 +7,19 @@
  * - typed error classes so pages can distinguish backend-unavailable,
  *   timeout, 422 validation, 503 service and malformed-response cases;
  * - structured error envelope parsing ({error:{code,message,fields?}});
+ * - Stage 5 hardening:
+ *     * an ALREADY-ABORTED caller signal is honoured before fetch() runs
+ *       (no request is started for a cancelled caller);
+ *     * caller cancellation and timeout are distinguished reliably (the
+ *       timeout flag is captured at abort time, not inferred afterwards);
+ *     * downloads (`apiRequestBlob`) keep the timeout armed until the FULL
+ *       response body has been consumed — a slow/truncated CSV body can no
+ *       longer hang past the timeout after headers arrived;
+ *     * malformed response bodies surface honest InvalidResponseError /
+ *       http_error messages instead of raw JSON syntax errors;
  * - NO retry logic anywhere. POST /api/predict is never retried by the
- *   client because a retry could create a duplicate persisted assessment.
+ *   client because a retry could create a duplicate persisted assessment;
+ *   POST /api/predict/batch and replay calls are equally never retried.
  */
 
 import type { ApiErrorEnvelope } from '@/types/api'
@@ -109,7 +120,9 @@ function isAbortLike(error: unknown): boolean {
  */
 async function parseErrorEnvelope(response: Response): Promise<ApiErrorEnvelope | null> {
   try {
-    const body = (await response.json()) as unknown
+    const text = await response.text()
+    if (!text) return null
+    const body = JSON.parse(text) as unknown
     if (
       body !== null && typeof body === 'object' && 'error' in body &&
       typeof (body as ApiErrorEnvelope).error?.code === 'string' &&
@@ -128,16 +141,57 @@ export interface RequestOptions {
   signal?: AbortSignal
 }
 
-/** Single entry point for all JSON API calls. Never retries. */
+/** Internal: one abort source bundle shared by all request variants. */
+class TimeoutAborter {
+  readonly controller = new AbortController()
+  readonly timedOut: { value: boolean }
+  private readonly timer: ReturnType<typeof setTimeout>
+
+  constructor(timeoutMs: number) {
+    this.timedOut = { value: false }
+    this.timer = setTimeout(() => {
+      this.timedOut.value = true
+      this.controller.abort()
+    }, timeoutMs)
+  }
+
+  dispose(): void {
+    clearTimeout(this.timer)
+  }
+}
+
+async function throwIfErrorResponse(response: Response): Promise<void> {
+  if (response.ok) return
+  const envelope = await parseErrorEnvelope(response)
+  if (envelope) {
+    throw new HttpApiError(
+      response.status,
+      envelope.error.code,
+      envelope.error.message,
+      envelope.error.fields,
+    )
+  }
+  throw new HttpApiError(
+    response.status,
+    'http_error',
+    `The backend returned HTTP ${response.status} ${response.statusText || ''}`.trim(),
+  )
+}
+
+/**
+ * Single entry point for all JSON API calls. Never retries.
+ */
 export async function apiRequest<T>(
   path: string,
   init: { method?: 'GET' | 'POST'; body?: unknown } & RequestOptions = {},
 ): Promise<{ data: T; response: Response }> {
-  const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), getTimeoutMs())
+  // Stage 5: honour an already-aborted caller signal BEFORE any request.
+  if (init.signal?.aborted) {
+    throw new DOMException('Request cancelled before it was sent', 'AbortError')
+  }
 
-  // Combine caller signal with the timeout signal.
-  const onCallerAbort = () => controller.abort()
+  const aborter = new TimeoutAborter(getTimeoutMs())
+  const onCallerAbort = () => aborter.controller.abort()
   init.signal?.addEventListener('abort', onCallerAbort, { once: true })
 
   try {
@@ -145,102 +199,115 @@ export async function apiRequest<T>(
       method: init.method ?? 'GET',
       headers: init.body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
       body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
-      signal: controller.signal,
+      signal: aborter.controller.signal,
       // No credentials: the API serves no cookies; CORS is a cross-origin
       // browser policy, not authentication.
       credentials: 'omit',
     })
 
-    if (!response.ok) {
-      const envelope = await parseErrorEnvelope(response)
-      if (envelope) {
-        throw new HttpApiError(
-          response.status,
-          envelope.error.code,
-          envelope.error.message,
-          envelope.error.fields,
-        )
-      }
-      throw new HttpApiError(
-        response.status,
-        'http_error',
-        `The backend returned HTTP ${response.status} ${response.statusText || ''}`.trim(),
-      )
-    }
-
-    return { data: (await response.json()) as T, response }
+    // Error responses first (tolerant parsing: envelope or generic http_error).
+    await throwIfErrorResponse(response)
+    // The OK body is still subject to the timeout: a hung body after OK
+    // headers must not wait forever. Strict parse: malformed OK bodies are
+    // honest InvalidResponseError, never silently rendered.
+    const data = await parseJsonBody(response)
+    return { data: data as T, response }
   } catch (error) {
-    if (isAbortLike(error)) {
-      // Distinguish caller cancellation from timeout by which signal fired.
-      if (init.signal?.aborted && !controllerAbortWasTimeout(timeout, init.signal)) {
-        throw new DOMException('Request cancelled', 'AbortError')
-      }
-      throw new ApiTimeoutError()
-    }
-    if (error instanceof ApiClientError) throw error
-    if (error instanceof TypeError) throw new BackendUnavailableError()
-    throw error
+    throw classifyAbortOrOther(error, aborter, init.signal)
   } finally {
-    clearTimeout(timeout)
+    aborter.dispose()
     init.signal?.removeEventListener('abort', onCallerAbort)
   }
 }
 
-function controllerAbortWasTimeout(_timeout: ReturnType<typeof setTimeout>, callerSignal: AbortSignal): boolean {
-  // If the caller aborted, the caller signal is already aborted; the timeout
-  // path only fires when the caller did not abort first.
-  return !callerSignal.aborted
+/** Multipart upload entry point (batch CSV). Never retries. */
+export async function apiRequestMultipart<T>(
+  path: string,
+  form: FormData,
+  options: RequestOptions = {},
+): Promise<T> {
+  if (options.signal?.aborted) {
+    throw new DOMException('Request cancelled before it was sent', 'AbortError')
+  }
+  const aborter = new TimeoutAborter(Math.max(getTimeoutMs(), 60000))
+  const onCallerAbort = () => aborter.controller.abort()
+  options.signal?.addEventListener('abort', onCallerAbort, { once: true })
+
+  try {
+    const response = await fetch(`${getApiBaseUrl()}${path}`, {
+      method: 'POST',
+      // Content-Type is set by the browser with the multipart boundary.
+      body: form,
+      signal: aborter.controller.signal,
+      credentials: 'omit',
+    })
+    await throwIfErrorResponse(response)
+    const data = await parseJsonBody(response)
+    return data as T
+  } catch (error) {
+    throw classifyAbortOrOther(error, aborter, options.signal)
+  } finally {
+    aborter.dispose()
+    options.signal?.removeEventListener('abort', onCallerAbort)
+  }
 }
 
 /**
- * Variant of apiRequest that returns the raw Response without parsing the
- * body as JSON (used for the CSV export endpoint). Same timeout/error
- * semantics; never retries.
+ * Download entry point (CSV export, CSV template, chart images). The timeout
+ * stays armed until the FULL response body has been consumed into a Blob —
+ * Stage 5 fix: header receipt alone is not "download complete".
+ * Never retries.
  */
-export async function apiRequestRaw(
+export async function apiRequestBlob(
   path: string,
   options: RequestOptions = {},
-): Promise<Response> {
-  const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), getTimeoutMs())
-  const onCallerAbort = () => controller.abort()
+): Promise<{ blob: Blob; response: Response }> {
+  if (options.signal?.aborted) {
+    throw new DOMException('Request cancelled before it was sent', 'AbortError')
+  }
+  const aborter = new TimeoutAborter(Math.max(getTimeoutMs(), 60000))
+  const onCallerAbort = () => aborter.controller.abort()
   options.signal?.addEventListener('abort', onCallerAbort, { once: true })
 
   try {
     const response = await fetch(`${getApiBaseUrl()}${path}`, {
       method: 'GET',
-      signal: controller.signal,
+      signal: aborter.controller.signal,
       credentials: 'omit',
     })
-    if (!response.ok) {
-      const envelope = await parseErrorEnvelope(response)
-      if (envelope) {
-        throw new HttpApiError(
-          response.status,
-          envelope.error.code,
-          envelope.error.message,
-          envelope.error.fields,
-        )
-      }
-      throw new HttpApiError(
-        response.status,
-        'http_error',
-        `The backend returned HTTP ${response.status} ${response.statusText || ''}`.trim(),
-      )
-    }
-    return response
+    await throwIfErrorResponse(response)
+    // Body consumption happens INSIDE the timeout window.
+    const blob = await response.blob()
+    return { blob, response }
   } catch (error) {
-    if (isAbortLike(error)) {
-      if (options.signal?.aborted && !controllerAbortWasTimeout(timeout, options.signal)) {
-        throw new DOMException('Request cancelled', 'AbortError')
-      }
-      throw new ApiTimeoutError()
-    }
-    if (error instanceof ApiClientError) throw error
-    if (error instanceof TypeError) throw new BackendUnavailableError()
-    throw error
+    throw classifyAbortOrOther(error, aborter, options.signal)
   } finally {
-    clearTimeout(timeout)
+    aborter.dispose()
     options.signal?.removeEventListener('abort', onCallerAbort)
   }
+}
+
+async function parseJsonBody(response: Response): Promise<unknown> {
+  const text = await response.text()
+  if (!text) {
+    throw new InvalidResponseError('the response body is empty')
+  }
+  try {
+    return JSON.parse(text) as unknown
+  } catch {
+    throw new InvalidResponseError('the response body is not valid JSON')
+  }
+}
+
+function classifyAbortOrOther(error: unknown, aborter: TimeoutAborter, _callerSignal?: AbortSignal): Error {
+  if (isAbortLike(error)) {
+    // Timeout abort: our timer fired. Caller abort: the caller's signal.
+    if (aborter.timedOut.value) {
+      return new ApiTimeoutError()
+    }
+    return new DOMException('Request cancelled', 'AbortError')
+  }
+  if (error instanceof ApiClientError) return error
+  if (error instanceof TypeError) return new BackendUnavailableError()
+  return error instanceof Error ? error : new Error('Unexpected error.')
 }

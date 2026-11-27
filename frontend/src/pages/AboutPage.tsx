@@ -127,8 +127,9 @@ export function AboutPage() {
                 <div className="flex gap-3"><dt className="w-24 shrink-0 font-semibold text-ink">Stage 1</dt><dd>Dataset validation, deterministic split, training-only EDA — T01/T02.</dd></div>
                 <div className="flex gap-3"><dt className="w-24 shrink-0 font-semibold text-ink">Stage 2</dt><dd>Baselines, CV, tuning, selection lock, single test evaluation, serialization — T03/T04.</dd></div>
                 <div className="flex gap-3"><dt className="w-24 shrink-0 font-semibold text-ink">Stage 3</dt><dd>FastAPI backend, SQLite persistence, six contract endpoints — T05–T08, T10 (168 checks green).</dd></div>
-                <div className="flex gap-3"><dt className="w-24 shrink-0 font-semibold text-ink">Stage 4</dt><dd>React frontend integration, T09 end-to-end acceptance — this stage.</dd></div>
-                <div className="flex gap-3"><dt className="w-24 shrink-0 font-semibold text-ink">Stage 5+</dt><dd>Optional enhancements (batch/replay, monitoring) — only with explicit approval, not implemented.</dd></div>
+                <div className="flex gap-3"><dt className="w-24 shrink-0 font-semibold text-ink">Stage 4</dt><dd>React frontend integration, six-page application, T09 end-to-end acceptance.</dd></div>
+                <div className="flex gap-3"><dt className="w-24 shrink-0 font-semibold text-ink">Stage 5</dt><dd>Approved enhancements: batch prediction (non-persisting), explicitly SIMULATED training-partition replay, read-only chart-artifact serving with checksum verification, request-size enforcement, CORS Content-Disposition exposure, accessibility audit, performance benchmarking — T11–T15.</dd></div>
+                <div className="flex gap-3"><dt className="w-24 shrink-0 font-semibold text-ink">Stage 6+</dt><dd>Final academic materials (report, presentation, demo) — not yet authorized.</dd></div>
               </dl>
             </CardBody>
           </Card>
@@ -150,7 +151,7 @@ export function AboutPage() {
             <div className="text-caption text-muted">
               <p className="font-medium text-ink">How the pieces relate</p>
               <ul className="mt-1 list-disc space-y-1 pl-5">
-                <li><strong className="text-ink">React (this frontend)</strong> renders the six pages and sends typed HTTP requests. It never computes predictions locally — every verdict comes from the backend.</li>
+                <li><strong className="text-ink">React (this frontend)</strong> renders the eight pages (six Stage 4 pages plus Batch Assessment and Simulated Monitoring) and sends typed HTTP requests. It never computes predictions locally — every verdict comes from the backend.</li>
                 <li><strong className="text-ink">FastAPI (backend)</strong> validates requests with strict schemas, loads the checksum-verified pipeline once at startup, calls the model in memory, and persists each successful assessment.</li>
                 <li><strong className="text-ink">SQLite</strong> stores prediction history and the registered model version (insert-only); data survives backend restarts.</li>
                 <li><strong className="text-ink">ML pipeline (scikit-learn)</strong> bundles preprocessing + Decision Tree in one serialized artifact; the API never retrains and never switches versions.</li>
@@ -186,12 +187,13 @@ export function AboutPage() {
           <CardBody>
             <div className="grid grid-cols-1 gap-4 text-caption sm:grid-cols-2 lg:grid-cols-3">
               <div>
-                <h3 className="font-semibold text-ink">Frontend (Stage 4)</h3>
+                <h3 className="font-semibold text-ink">Frontend (Stages 4–5)</h3>
                 <ul className="mt-1 list-disc space-y-1 pl-5 text-muted">
                   <li>React 18 + TypeScript (strict)</li>
                   <li>Vite 5 · Tailwind CSS 3</li>
                   <li>React Router 6 · Recharts 2 · Lucide icons</li>
-                  <li>Vitest + React Testing Library · Playwright</li>
+                  <li>Route-level code splitting (React.lazy + Suspense)</li>
+                  <li>Vitest + React Testing Library · Playwright · @axe-core/playwright</li>
                 </ul>
               </div>
               <div>
@@ -258,8 +260,8 @@ export function AboutPage() {
               <li>The estimated failure score is uncalibrated; risk bands are heuristic display buckets, not probabilities.</li>
               <li>No Failure does not guarantee safe operation; the model missed 18 of 68 test failures in the single held-out evaluation.</li>
               <li>CORS restricts which <em>browsers</em> may call the API from other origins; it is a cross-origin sharing policy — not authentication, not authorization, not comprehensive access control. No login exists in scope.</li>
-              <li>The six-field JSON schema constrains request shape, not size: it does not impose an HTTP body size limit (that is a server/runtime concern, out of Stage 4 scope).</li>
-              <li>Chart images are not served over HTTP by the approved API contract; the frontend rebuilds visualizations from served numbers and documents the rest as unavailable rather than approximating them.</li>
+              <li>The six-field JSON schema constrains request shape; Stage 5 adds actual server-side body-size enforcement (bounded reading, structured HTTP 413) independent of Content-Length.</li>
+              <li>Chart images ARE served read-only since the Stage 5 approved enhancement (strict allowlist + SHA-256 verification from the committed manifest); the frontend still never fabricates any visualization that is not served or computable from served numbers.</li>
               <li>Permutation importance is global — it never explains an individual prediction.</li>
             </ul>
           </CardBody>
@@ -286,15 +288,14 @@ export function AboutPage() {
           <Card>
             <CardHeader>
               <CardTitle>Future enhancements (not implemented)</CardTitle>
-              <CardDescription>Stage 5+ — require explicit approval</CardDescription>
+              <CardDescription>Would require explicit approval</CardDescription>
             </CardHeader>
             <CardBody className="text-caption text-muted">
               <ul className="list-disc space-y-2 pl-5">
-                <li>Dataset replay / simulated monitoring, clearly labelled as simulated (never presented as live sensor data).</li>
-                <li>Bounded batch prediction with per-row errors.</li>
-                <li>Narrow read-only endpoint serving verified chart artifacts (would change the API contract — requires approval).</li>
                 <li>Calibration analysis (reliability diagrams) and probability calibration.</li>
                 <li>Authentication/authorization if the prototype ever leaves localhost.</li>
+                <li>Real sensor connectivity and live monitoring (explicitly out of scope; the monitoring page is a SIMULATED training-data replay only).</li>
+                <li>Cloud deployment and paid services (excluded by project scope).</li>
               </ul>
             </CardBody>
           </Card>

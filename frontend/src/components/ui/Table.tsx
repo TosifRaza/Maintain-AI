@@ -4,10 +4,19 @@ import { cn } from '@/utils/cn'
 /**
  * Data-table primitives. Tables live in a horizontally scrollable container
  * on small screens (no page-level horizontal overflow).
+ *
+ * WCAG 2.1.1 note: a scrollable region that contains focusable content must
+ * itself be keyboard-focusable (tabindex=0), otherwise keyboard users cannot
+ * scroll the overflowing table body. axe-core enforces this
+ * (scrollable-region-focusable).
  */
-export function TableWrap({ className, children }: { className?: string; children: ReactNode }) {
+export function TableWrap({ className, children, ariaLabel }: { className?: string; children: ReactNode; ariaLabel?: string }) {
   return (
-    <div className={cn('w-full overflow-x-auto', className)}>
+    <div
+      className={cn('w-full overflow-x-auto', className)}
+      tabIndex={0}
+      aria-label={ariaLabel ?? 'Scrollable table area'}
+    >
       <table className="w-full min-w-[640px] border-collapse text-body">{children}</table>
     </div>
   )

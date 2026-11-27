@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { X, Menu, Cpu } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import { cn } from '@/utils/cn'
@@ -20,18 +20,18 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
                 cn(
                   'flex items-center gap-3 rounded-control px-3 py-2.5 text-body transition-colors',
                   isActive
-                    ? 'bg-teal-600/90 font-medium text-white'
-                    : 'text-slate-300 hover:bg-navy-700 hover:text-white',
+                    ? 'bg-teal-700 font-medium text-white'
+                    : 'text-slate-200 hover:bg-navy-700 hover:text-white',
                 )
               }
               aria-label={`${item.label} — ${item.description}`}
             >
               {({ isActive }) => (
                 <>
-                  <item.icon aria-hidden="true" className={cn('h-5 w-5 shrink-0', isActive ? 'text-white' : 'text-slate-400')} />
+                  <item.icon aria-hidden="true" className={cn('h-5 w-5 shrink-0', isActive ? 'text-white' : 'text-slate-300')} />
                   <span className="flex flex-col">
                     <span>{item.label}</span>
-                    <span className={cn('text-micro', isActive ? 'text-teal-100' : 'text-slate-500')}>
+                    <span className={cn('text-micro', isActive ? 'text-teal-100' : 'text-slate-400')}>
                       {item.description}
                     </span>
                   </span>
@@ -50,7 +50,7 @@ function Brand() {
     <div className="flex items-center gap-3 px-5 pt-6 pb-2">
       <span
         aria-hidden="true"
-        className="flex h-9 w-9 items-center justify-center rounded-card bg-teal-600/90 text-white"
+        className="flex h-9 w-9 items-center justify-center rounded-card bg-teal-700 text-white"
       >
         <Cpu className="h-5 w-5" />
       </span>
@@ -79,12 +79,33 @@ export function AppShell({
   children: ReactNode
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const drawerPanelRef = useRef<HTMLDivElement>(null)
+  const menuButtonRef = useRef<HTMLButtonElement>(null)
+
+  // Stage 5 accessibility fix: the mobile drawer is a modal dialog, so it
+  // must receive focus when opened, close on Escape, and return focus to the
+  // opener when dismissed (WCAG 2.1.2 / ARIA dialog pattern).
+  useEffect(() => {
+    if (!drawerOpen) return
+    const panel = drawerPanelRef.current
+    const first = panel?.querySelector<HTMLElement>('a[href], button:not([disabled])')
+    ;(first ?? panel)?.focus()
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') setDrawerOpen(false)
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      menuButtonRef.current?.focus()
+    }
+  }, [drawerOpen])
 
   return (
     <div className="min-h-screen bg-workspace">
       <a
         href="#main-content"
-        className="sr-only-focusable fixed left-2 top-2 z-[60] rounded-control bg-teal-600 px-3 py-2 text-caption font-medium text-white"
+        className="sr-only-focusable fixed left-2 top-2 z-[60] rounded-control bg-teal-700 px-3 py-2 text-caption font-medium text-white"
       >
         Skip to main content
       </a>
@@ -102,14 +123,14 @@ export function AppShell({
       {drawerOpen && (
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu">
           <div className="absolute inset-0 bg-navy/60" aria-hidden="true" onClick={() => setDrawerOpen(false)} />
-          <div className="absolute inset-y-0 left-0 flex w-72 flex-col bg-navy shadow-pop">
+          <div ref={drawerPanelRef} tabIndex={-1} className="absolute inset-y-0 left-0 flex w-72 flex-col bg-navy shadow-pop outline-none">
             <div className="flex items-center justify-between pr-3">
               <Brand />
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}
                 aria-label="Close navigation menu"
-                className="rounded-control p-2 text-slate-300 hover:bg-navy-700 hover:text-white"
+                className="rounded-control p-2 text-slate-200 hover:bg-navy-700 hover:text-white"
               >
                 <X aria-hidden="true" className="h-5 w-5" />
               </button>
@@ -127,6 +148,7 @@ export function AppShell({
         <header className="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur">
           <div className="flex items-center gap-3 px-4 py-3 sm:px-6">
             <Button
+              ref={menuButtonRef}
               variant="secondary"
               size="sm"
               className="lg:hidden !px-2"
@@ -157,7 +179,11 @@ export function AppShell({
           </div>
         </header>
 
-        <main id="main-content" className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 focus:outline-none"
+        >
           {children}
         </main>
 

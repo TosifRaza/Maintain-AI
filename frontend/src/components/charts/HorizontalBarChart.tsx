@@ -9,6 +9,7 @@ import {
   YAxis,
 } from 'recharts'
 import { AXIS_LABEL_STYLE, CHART_COLORS, TOOLTIP_STYLE } from './chartTheme'
+import { useChartAccessibility } from './useChartAccessibility'
 
 /**
  * Horizontal bar chart (e.g. permutation importance). When stdDeviation is
@@ -22,6 +23,7 @@ export function HorizontalBarChart({
   valueFormat = (v: number) => v.toFixed(3),
   withErrorBar = false,
   yAxisWidth = 150,
+  ariaLabel,
 }: {
   data: Array<{ name: string; value: number; std?: number }>
   color?: string
@@ -29,9 +31,12 @@ export function HorizontalBarChart({
   valueFormat?: (v: number) => string
   withErrorBar?: boolean
   yAxisWidth?: number
+  /** Accessible chart name (WCAG 1.1.1); required for axe-clean rendering. */
+  ariaLabel?: string
 }) {
+  const containerRef = useChartAccessibility(ariaLabel ?? 'Bar chart')
   return (
-    <div className={heightClass}>
+    <div className={heightClass} ref={containerRef}>
       <ResponsiveContainer width="100%" height="100%" minHeight={240}>
         <BarChart data={data} layout="vertical" margin={{ top: 4, right: 24, bottom: 4, left: 8 }}>
           <CartesianGrid stroke={CHART_COLORS.grid} strokeDasharray="3 3" horizontal={false} />

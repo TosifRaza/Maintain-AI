@@ -10,8 +10,16 @@
  * is unavailable, the caller sees the error.
  */
 
-import { apiRequest, apiRequestRaw, InvalidResponseError, type RequestOptions } from './apiClient'
+import {
+  apiRequest,
+  apiRequestBlob,
+  apiRequestMultipart,
+  InvalidResponseError,
+  type RequestOptions,
+} from './apiClient'
 import type {
+  BatchPredictionResponse,
+  ChartArtifactName,
   DataSummary,
   HealthResponse,
   ModelMetrics,
@@ -19,6 +27,8 @@ import type {
   PredictResponse,
   PredictionListParams,
   PredictionsPage,
+  ReplayMeta,
+  ReplayRecord,
 } from '@/types/api'
 
 // ---------------------------------------------------------------------------
@@ -203,7 +213,9 @@ export async function getPredictions(params: PredictionListParams, options?: Req
  * GET /api/predictions/export — downloads the CSV produced by the backend
  * (RFC 4180, sanitized against spreadsheet formula injection) using the
  * same filter parameters as the history view, preserving the backend's
- * attachment filename.
+ * attachment filename. Stage 5: the backend exposes Content-Disposition via
+ * CORS, so the ACTUAL backend-generated filename is received in cross-origin
+ * deployments; the timeout covers the full response body, not just headers.
  */
 export async function exportPredictionsCsv(
   params: PredictionListParams,
@@ -215,19 +227,146 @@ export async function exportPredictionsCsv(
   if (params.machine_failure !== undefined) search.set('machine_failure', String(params.machine_failure))
   const qs = search.toString()
 
-  const response = await apiRequestRaw(`/api/predictions/export${qs ? `?${qs}` : ''}`, options)
-  // Content-Disposition is NOT a CORS-safelisted response header, so in the
-  // default cross-origin setup (Vite 5173 -> API 8000) the browser hides it.
-  // We use it when readable (same-origin deployments) and otherwise generate
-  // a deterministic filename following the backend's naming convention
-  // (predictions_export_YYYYMMDD_HHMMSSZ.csv). The CSV content itself always
-  // comes from the backend unchanged.
+  const { blob, response } = await apiRequestBlob(`/api/predictions/export${qs ? `?${qs}` : ''}`, options)
   const disposition = response.headers.get('content-disposition') ?? ''
   const match = /filename="?([^";]+)"?/i.exec(disposition)
   const now = new Date()
   const pad = (n: number) => String(n).padStart(2, '0')
   const stamp = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}_${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}Z`
   const filename = match?.[1] ?? `predictions_export_${stamp}.csv`
-  const blob = await response.blob()
   return { filename, blob }
+}
+
+// ---------------------------------------------------------------------------
+// Stage 5 — batch prediction, simulated monitoring, chart artifacts
+// ---------------------------------------------------------------------------
+
+function validateBatchResponse(value: unknown): BatchPredictionResponse {
+  expectFields(
+    value,
+    [
+      ['model_version', 'string'],
+      ['total_data_rows', 'number'],
+      ['valid_rows', 'number'],
+      ['invalid_rows', 'number'],
+      ['results', 'array'],
+      ['errors', 'array'],
+      ['persisted', 'boolean'],
+      ['scope_note', 'string'],
+    ],
+    'batch response',
+  )
+  const batch = value as BatchPredictionResponse
+  for (const row of batch.results) {
+    expectFields(
+      row,
+      [
+        ['row_number', 'number'],
+        ['machine_type', 'string'],
+        ['machine_failure', 'number'],
+        ['failure_score', 'number'],
+        ['risk_band', 'string'],
+        ['model_version', 'string'],
+        ['warnings', 'array'],
+      ],
+      'batch result row',
+    )
+  }
+  for (const rowError of batch.errors) {
+    expectFields(rowError, [['row_number', 'number'], ['errors', 'array']], 'batch row error')
+  }
+  return batch
+}
+
+function validateReplayMeta(value: unknown): ReplayMeta {
+  expectFields(
+    value,
+    [
+      ['simulated', 'boolean'],
+      ['total_records', 'number'],
+      ['fields', 'array'],
+      ['model_version', 'string'],
+      ['scope_note', 'string'],
+      ['persisted', 'boolean'],
+    ],
+    'replay meta',
+  )
+  const meta = value as ReplayMeta
+  if (meta.simulated !== true) {
+    throw new InvalidResponseError('replay meta must be explicitly simulated')
+  }
+  return meta
+}
+
+function validateReplayRecord(value: unknown): ReplayRecord {
+  expectFields(
+    value,
+    [
+      ['index', 'number'],
+      ['total_records', 'number'],
+      ['simulated', 'boolean'],
+      ['persisted', 'boolean'],
+      ['source', 'object'],
+      ['inputs', 'object'],
+      ['recorded', 'object'],
+      ['inference', 'object'],
+      ['scope_note', 'string'],
+    ],
+    'replay record',
+  )
+  const record = value as ReplayRecord
+  if (record.simulated !== true) {
+    throw new InvalidResponseError('replay record must be explicitly simulated')
+  }
+  expectFields(record.inference, [['machine_failure', 'number'], ['failure_score', 'number'], ['risk_band', 'string'], ['model_version', 'string']], 'replay inference')
+  return record
+}
+
+/**
+ * POST /api/predict/batch — multipart CSV upload. Non-persisting by design.
+ * Never retried: batch outcomes are deterministic row-wise predictions and a
+ * retry could double-charge inference time (and confusion) without benefit.
+ */
+export async function postPredictBatch(file: File, options?: RequestOptions): Promise<BatchPredictionResponse> {
+  const form = new FormData()
+  form.append('file', file, file.name || 'batch.csv')
+  const data = await apiRequestMultipart<unknown>('/api/predict/batch', form, options)
+  return validateBatchResponse(data)
+}
+
+/** GET /api/predict/batch/template — sample CSV template download. */
+export async function getBatchTemplate(options?: RequestOptions): Promise<{ filename: string; blob: Blob }> {
+  const { blob, response } = await apiRequestBlob('/api/predict/batch/template', options)
+  const disposition = response.headers.get('content-disposition') ?? ''
+  const match = /filename="?([^";]+)"?/i.exec(disposition)
+  return { filename: match?.[1] ?? 'maintain_ai_batch_template_illustrative.csv', blob }
+}
+
+/** GET /api/monitoring/replay/meta — simulated replay metadata. */
+export async function getReplayMeta(options?: RequestOptions): Promise<ReplayMeta> {
+  const { data } = await apiRequest<unknown>('/api/monitoring/replay/meta', options)
+  return validateReplayMeta(data)
+}
+
+/** GET /api/monitoring/replay/{index} — one simulated replay step. */
+export async function getReplayRecord(index: number, options?: RequestOptions): Promise<ReplayRecord> {
+  const { data } = await apiRequest<unknown>(`/api/monitoring/replay/${index}`, options)
+  return validateReplayRecord(data)
+}
+
+/**
+ * GET /api/artifacts/charts/{name} — approved chart artifact as an object
+ * URL. The caller MUST call URL.revokeObjectURL when done (the helper
+ * components handle this on unmount).
+ */
+export async function getChartArtifactUrl(
+  name: ChartArtifactName,
+  options?: RequestOptions,
+): Promise<{ objectUrl: string; contentType: string }> {
+  const { blob, response } = await apiRequestBlob(`/api/artifacts/charts/${name}`, options)
+  const contentType = response.headers.get('content-type') ?? blob.type
+  if (!contentType.startsWith('image/')) {
+    throw new InvalidResponseError(`expected an image response, got ${contentType}`)
+  }
+  return { objectUrl: URL.createObjectURL(blob), contentType }
 }

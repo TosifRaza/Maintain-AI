@@ -1,5 +1,6 @@
 import { Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import { TOOLTIP_STYLE } from './chartTheme'
+import { useChartAccessibility } from './useChartAccessibility'
 
 /**
  * Donut chart for two-class composition (e.g. dataset failure vs
@@ -8,14 +9,18 @@ import { TOOLTIP_STYLE } from './chartTheme'
 export function DonutChart({
   data,
   heightClass = 'h-full',
+  ariaLabel,
 }: {
   data: Array<{ name: string; value: number; color: string }>
   heightClass?: string
+  /** Accessible chart name (WCAG 1.1.1); required for axe-clean rendering. */
+  ariaLabel?: string
 }) {
+  const containerRef = useChartAccessibility(ariaLabel ?? 'Donut chart')
   return (
-    <div className={heightClass}>
+    <div className={heightClass} ref={containerRef}>
       <ResponsiveContainer width="100%" height="100%" minHeight={220}>
-        <PieChart>
+        <PieChart accessibilityLayer={false}>
           <Pie
             data={data}
             dataKey="value"

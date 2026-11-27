@@ -11,10 +11,9 @@ import { THead, TBody, Th, Td, TableWrap, TableCaption } from '@/components/ui/T
 
 import { Alert } from '@/components/ui/Badge'
 import { ChartCard } from '@/components/charts/ChartCard'
-import { DonutChart } from '@/components/charts/DonutChart'
+import { LazyCorrelationHeatmap, LazyDonutChart, LazyHorizontalBarChart } from '@/components/charts/lazyCharts'
+import { ChartArtifact } from '@/components/charts/ChartArtifact'
 import { CLASS_COLORS } from '@/components/charts/chartTheme'
-import { HorizontalBarChart } from '@/components/charts/HorizontalBarChart'
-import { CorrelationHeatmap } from '@/components/charts/CorrelationHeatmap'
 import { FiveNumberSummary, ClassMeanBars } from '@/components/charts/FiveNumberSummary'
 import { formatNumber, formatPercent } from '@/utils/format'
 
@@ -155,7 +154,7 @@ export function AnalyticsPage() {
               scope="Full dataset integrity statistics"
               summary={`Donut chart over all 10,000 rows: ${formatNumber(fullCounts['0'])} no-failure and ${formatNumber(fullCounts['1'])} failure rows (failure rate ${formatPercent(d.class_counts.full_dataset_failure_rate)}).`}
             >
-              <DonutChart
+              <LazyDonutChart
                 data={[
                   { name: 'No failure', value: fullCounts['0'], color: CLASS_COLORS.noFailure },
                   { name: 'Failure', value: fullCounts['1'], color: CLASS_COLORS.failure },
@@ -168,7 +167,7 @@ export function AnalyticsPage() {
               scope="Full dataset integrity statistics"
               summary={`Bar chart of the machine quality variants over the full dataset: L ${formatNumber(fullTypes.L)}, M ${formatNumber(fullTypes.M)}, H ${formatNumber(fullTypes.H)}.`}
             >
-              <HorizontalBarChart
+              <LazyHorizontalBarChart
                 data={[
                   { name: 'L — Low', value: fullTypes.L },
                   { name: 'M — Medium', value: fullTypes.M },
@@ -184,7 +183,7 @@ export function AnalyticsPage() {
               summary={`Failure rate per machine type on the training partition: L ${formatPercent(tp.failure_rate_by_type.L.rate)} (${tp.failure_rate_by_type.L.failures} failures / ${formatNumber(tp.failure_rate_by_type.L.rows)} rows), M ${formatPercent(tp.failure_rate_by_type.M.rate)}, H ${formatPercent(tp.failure_rate_by_type.H.rate)}.`}
               footnote="Computed on the training partition only; the held-out partition was never explored."
             >
-              <HorizontalBarChart
+              <LazyHorizontalBarChart
                 data={[
                   { name: 'L — Low', value: tp.failure_rate_by_type.L.rate },
                   { name: 'M — Medium', value: tp.failure_rate_by_type.M.rate },
@@ -325,7 +324,7 @@ export function AnalyticsPage() {
               <CardDescription>Training partition exploratory analysis — six variables (five features + failure label)</CardDescription>
             </CardHeader>
             <CardBody>
-              <CorrelationHeatmap order={[...FEATURE_KEYS, 'Machine failure']} matrix={tp.correlation_pearson} />
+              <LazyCorrelationHeatmap order={[...FEATURE_KEYS, 'Machine failure']} matrix={tp.correlation_pearson} />
             </CardBody>
           </Card>
 
@@ -342,10 +341,9 @@ export function AnalyticsPage() {
                 </p>
                 <p className="text-caption text-muted">
                   A strong negative association: as rotational speed rises, torque falls. The
-                  verified scatter-chart artifact (artifacts/charts/11_torque_vs_rotational_speed.png)
-                  is available in the repository for offline review, but the backend does not
-                  serve chart images over HTTP, so this page shows the verified coefficient
-                  instead of a fabricated scatter plot.
+                  verified scatter-chart artifact below is served read-only by the backend from
+                  the committed Stage 1 evidence — the interactive page itself never fabricates
+                  individual data points from summary statistics.
                 </p>
               </CardBody>
             </Card>
@@ -396,13 +394,82 @@ export function AnalyticsPage() {
             </CardBody>
           </Card>
 
-          <Alert tone="info" title="About chart artifacts">
-            {d.charts_note} The 20 repository PNG artifacts (histograms, scatter plots, ROC/PR
-            curves, confusion matrices) are part of the project evidence but are not served over
-            HTTP by the Stage 3 API contract, so this page rebuilds only the visualizations that
-            can be honestly computed from the served numbers. See the repository artifacts folder
-            for the original matplotlib charts.
+          <Alert tone="info" title="Verified chart artifacts served over HTTP">
+            {d.charts_note} Since the Stage 5 approved enhancement, the backend serves the 20
+            committed chart artifacts read-only via GET /api/artifacts/charts/{'{name}'} with a
+            strict filename allowlist and SHA-256 integrity verification. The section below embeds
+            them exactly as generated by the approved Stage 1 pipeline — nothing is re-computed
+            and no histogram bin or data point is invented from summary statistics.
           </Alert>
+        </section>
+
+        {/* ---------------- Verified Stage 1 chart artifacts (Stage 5) ---------------- */}
+        <section aria-labelledby="ds-artifacts" className="space-y-4">
+          <h2 id="ds-artifacts" className="text-headline text-ink">Verified chart artifacts</h2>
+          <p className="max-w-3xl text-caption text-muted">
+            These images are the actual analysis charts generated during Stage 1 (plus the
+            evaluation evidence in Model Lab), streamed read-only from the committed artifacts
+            directory with checksum verification. Scope labels identify the statistical scope of
+            each chart; use “View full size” to inspect details.
+          </p>
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+            <ChartArtifact
+              name="04_air_temperature_distribution.png"
+              title="Air temperature distribution"
+              scope="Training partition EDA — histogram of actual training rows"
+              summary="Histogram of the air temperature feature over the 8,000-row training partition, generated by the approved Stage 1 pipeline."
+              alt="Histogram of air temperature in kelvin on the training partition"
+            />
+            <ChartArtifact
+              name="05_process_temperature_distribution.png"
+              title="Process temperature distribution"
+              scope="Training partition EDA — histogram of actual training rows"
+              summary="Histogram of the process temperature feature over the 8,000-row training partition, generated by the approved Stage 1 pipeline."
+              alt="Histogram of process temperature in kelvin on the training partition"
+            />
+            <ChartArtifact
+              name="06_rotational_speed_distribution.png"
+              title="Rotational speed distribution"
+              scope="Training partition EDA — histogram of actual training rows"
+              summary="Histogram of the rotational speed feature over the 8,000-row training partition, generated by the approved Stage 1 pipeline."
+              alt="Histogram of rotational speed in rpm on the training partition"
+            />
+            <ChartArtifact
+              name="07_torque_distribution.png"
+              title="Torque distribution"
+              scope="Training partition EDA — histogram of actual training rows"
+              summary="Histogram of the torque feature over the 8,000-row training partition, generated by the approved Stage 1 pipeline."
+              alt="Histogram of torque in newton metres on the training partition"
+            />
+            <ChartArtifact
+              name="08_tool_wear_distribution.png"
+              title="Tool wear distribution"
+              scope="Training partition EDA — histogram of actual training rows"
+              summary="Histogram of the tool wear feature over the 8,000-row training partition, generated by the approved Stage 1 pipeline."
+              alt="Histogram of tool wear in minutes on the training partition"
+            />
+            <ChartArtifact
+              name="10_features_by_failure_class.png"
+              title="Feature distributions by failure class"
+              scope="Training partition EDA — actual rows grouped by the recorded failure label"
+              summary="Box plots of each numeric feature split by the recorded failure class on the training partition, generated by the approved Stage 1 pipeline."
+              alt="Box plots of feature distributions grouped by failure class"
+            />
+            <ChartArtifact
+              name="11_torque_vs_rotational_speed.png"
+              title="Torque vs rotational speed (scatter)"
+              scope="Training partition EDA — actual training rows"
+              summary="Scatter plot of torque versus rotational speed over the training partition, generated by the approved Stage 1 pipeline; shows the strong negative association."
+              alt="Scatter plot of torque against rotational speed on the training partition"
+            />
+            <ChartArtifact
+              name="12_temperature_difference.png"
+              title="Temperature difference analysis"
+              scope="Training partition EDA — actual training rows"
+              summary="Analysis of the process-minus-air temperature difference on the training partition, generated by the approved Stage 1 pipeline."
+              alt="Chart of the process minus air temperature difference on the training partition"
+            />
+          </div>
         </section>
       </div>
     </AppShell>

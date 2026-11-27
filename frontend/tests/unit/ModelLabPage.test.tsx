@@ -106,6 +106,9 @@ describe('Model Lab page', () => {
     expect(screen.getAllByText(/0\.7353/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/0\.7813/).length).toBeGreaterThan(0)
 
+    // The confusion matrix is lazy-loaded (Stage 5 code splitting) — wait
+    // for the Suspense chunk to resolve before asserting axes and counts.
+    await screen.findByText(/Predicted: No failure/i)
     const confusion = screen.getAllByText('Confusion matrix')[0]
     expect(confusion).toBeInTheDocument()
     expect(screen.getAllByText(/Predicted: No failure/i).length).toBeGreaterThan(0)
@@ -117,10 +120,12 @@ describe('Model Lab page', () => {
     expect(screen.getAllByText(/^18$/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/missed failure/i).length).toBeGreaterThan(0)
 
-    // ROC/PR documented as unavailable, never fabricated
+    // ROC/PR come from the verified Stage 2 artifacts (Stage 5 enhancement),
+    // never re-computed in the browser from scalar metrics.
     expect(screen.getByText(/ROC and precision-recall curves/i)).toBeInTheDocument()
-    expect(screen.getByText(/does not serve chart images|not served over HTTP/i)).toBeInTheDocument()
-    expect(screen.getByText(/19_roc_curve\.png/)).toBeInTheDocument()
+    expect(screen.getByText(/VERIFIED Stage 2 artifacts/i)).toBeInTheDocument()
+    expect(screen.getAllByText(/ROC curves/i).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Precision-Recall curves/i).length).toBeGreaterThan(0)
   })
 
   it('final evaluation tab states losing models were never tested on held-out data', async () => {
@@ -128,7 +133,9 @@ describe('Model Lab page', () => {
     stubMetrics()
     renderModels()
     await user.click(await screen.findByRole('tab', { name: /Final Evaluation/i }))
-    expect(screen.getByText(/never/i)).toBeInTheDocument()
+    // The scope alert (losing models never evaluated) plus the Stage 5
+    // artifact captions both mention the word "never" — assert at least one.
+    expect(screen.getAllByText(/never/i).length).toBeGreaterThan(0)
     expect(screen.getByText(/keeps the test estimate honest/i)).toBeInTheDocument()
   })
 
